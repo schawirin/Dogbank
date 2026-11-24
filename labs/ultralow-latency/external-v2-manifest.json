@@ -1,0 +1,56 @@
+{
+  "protocol": "external-http-v2",
+  "quality_gate_version": 6,
+  "application_image": "de5cf3fbc2175ba9efba32fb31d724072830452c73d0cf6e2a74d4bb9daa46a4",
+  "primary_modes": [
+    "control",
+    "ebpf",
+    "sdk"
+  ],
+  "diagnostic_modes": [
+    "agent",
+    "async-metrics",
+    "internal-timers",
+    "sdk-runtime"
+  ],
+  "measurement": "External k6 HTTP duration; export after each round; no lab duration timers in primary modes",
+  "dashboard": "https://app.datadoghq.com/dashboard/h6s-cqe-fwh",
+  "validation_study": "bab5df99eb10",
+  "source_sha256": {
+    "bench_server.py": "f03edb016b1a7e0807d5d5484e2193797d9c453001ae848d8d27c391925c0d79",
+    "bench_stats.py": "663d4c0caf98e63ef020b1347cfe1f3c5fd73e81ee6d4b034fcfe40473004f9a",
+    "load.js": "f8108b03b7162a3840f8cd47e713101b4e8a12f774ccdfcf8fede27d0ee1a586",
+    "experiment_design.py": "ffa863449ba9599d1cfc4b919126a4450d60acdb23f2af398ec9a981f0557f70",
+    "scenario_state.py": "c8a3590334103e4cef0b260dc730c4445deaffa385b61c51fd165f11c8185ce8",
+    "strict-host.sh": "d7c4385e53ed732da2f7a8eb7339aed00fcd1362e8c12e284db167a60eaf0f42",
+    "datadog_export.py": "c1673092ceee2dedd5f561a19e499793a37a6fc516846d34f490e45fe3d1013c"
+  },
+  "validation_purpose": "Functional smoke, not an overhead estimate",
+  "inference_status": "exploratory_only",
+  "previous_study_unchanged": "2b7c15b7b835",
+  "validation": {
+    "status": "completed",
+    "measured_requests": 1204,
+    "rounds": 6,
+    "all_quality_gates_passed": true,
+    "artifact_files_sha256_verified": 18,
+    "balanced_for_inference": false,
+    "async_metrics_datadog_executions": 301,
+    "async_metrics_includes_warmup": true,
+    "dashboard_primary_groups_verified": [
+      "control",
+      "ebpf",
+      "sdk"
+    ],
+    "tests": {
+      "python": 17,
+      "java": 4,
+      "frontend_build": "passed"
+    },
+    "limitations": [
+      "Functional smoke only: one block, 5 s warmup, 10 s measurement, 20 requests/s",
+      "No overhead conclusion from these samples",
+      "VS Code and Trajectory validation is separate from this lab"
+    ]
+  }
+}

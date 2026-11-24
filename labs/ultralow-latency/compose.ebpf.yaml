@@ -1,0 +1,21 @@
+# Linux only. Permissions/mounts follow the Datadog USM Docker setup.
+services:
+  datadog:
+    environment:
+      DD_SYSTEM_PROBE_ENABLED: "true"
+      DD_SYSTEM_PROBE_SERVICE_MONITORING_ENABLED: "true"
+    cap_add: [SYS_ADMIN, SYS_RESOURCE, SYS_PTRACE, NET_ADMIN, NET_BROADCAST, NET_RAW, IPC_LOCK, CHOWN]
+    security_opt: ["apparmor:unconfined"]
+    volumes:
+      - /sys/kernel/debug:/sys/kernel/debug
+      - /lib/modules:/lib/modules:ro
+      - /usr/src:/usr/src:ro
+      - /var/tmp/datadog-agent/system-probe/build:/var/tmp/datadog-agent/system-probe/build
+      - /var/tmp/datadog-agent/system-probe/kernel-headers:/var/tmp/datadog-agent/system-probe/kernel-headers
+      - /etc/apt:/host/etc/apt:ro
+      - /etc/yum.repos.d:/host/etc/yum.repos.d:ro
+      - /etc/zypp:/host/etc/zypp:ro
+      - /etc/pki:/host/etc/pki:ro
+      - /etc/yum/vars:/host/etc/yum/vars:ro
+      - /etc/dnf/vars:/host/etc/dnf/vars:ro
+      - /etc/rhsm:/host/etc/rhsm:ro

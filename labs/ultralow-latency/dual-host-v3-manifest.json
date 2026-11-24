@@ -1,0 +1,85 @@
+{
+  "protocol": "dual-host-local-http-v3",
+  "study_id": "b3f45c3b5593",
+  "inference": "functional pilot only; one block; no causal latency conclusion",
+  "observer_cost": "Not isolated. Local k6, recording and framework bookkeeping remain.",
+  "architecture": "A fixed clean DogBank; B switches SDK/USM and also runs clean calibration; no third EC2",
+  "instances": {
+    "control": {
+      "id": "i-0aa5f4ec9a09df61d",
+      "private_ip": "172.31.84.77",
+      "public_ip": "44.202.51.17",
+      "spot_request_id": "sir-rsgqmn1g"
+    },
+    "treatment": {
+      "id": "i-01f3005c9c6c50ce4",
+      "private_ip": "172.31.91.75",
+      "public_ip": "3.86.191.99",
+      "spot_request_id": "sir-xe5fnrxg"
+    }
+  },
+  "results": [
+    {
+      "scenario": "control",
+      "host_role": "control",
+      "instance_id": "i-0aa5f4ec9a09df61d",
+      "requests": 1000,
+      "mean_ms": 4.899571134,
+      "bpf_before": 0,
+      "bpf_after": 0,
+      "agent_running": false,
+      "sdk_loaded": false,
+      "executions_including_warmup": 1250,
+      "valid": true
+    },
+    {
+      "scenario": "ebpf",
+      "host_role": "treatment",
+      "instance_id": "i-01f3005c9c6c50ce4",
+      "requests": 1001,
+      "mean_ms": 5.031889457542458,
+      "bpf_before": 644,
+      "bpf_after": 644,
+      "agent_running": true,
+      "sdk_loaded": false,
+      "executions_including_warmup": 1251,
+      "valid": true
+    },
+    {
+      "scenario": "sdk",
+      "host_role": "treatment",
+      "instance_id": "i-01f3005c9c6c50ce4",
+      "requests": 1001,
+      "mean_ms": 5.8118538781218785,
+      "bpf_before": 0,
+      "bpf_after": 0,
+      "agent_running": true,
+      "sdk_loaded": true,
+      "executions_including_warmup": 1251,
+      "valid": true
+    },
+    {
+      "scenario": "control-b",
+      "host_role": "treatment",
+      "instance_id": "i-01f3005c9c6c50ce4",
+      "requests": 1001,
+      "mean_ms": 5.082218883116883,
+      "bpf_before": 0,
+      "bpf_after": 0,
+      "agent_running": false,
+      "sdk_loaded": false,
+      "executions_including_warmup": 1251,
+      "valid": true
+    }
+  ],
+  "total_measured": 4003,
+  "artifacts_verified": 13,
+  "source_archive": {
+    "bucket": "dogbank-latency-369042512949-20261111205127",
+    "key": "campaigns/source/dogbank-dual-v3-final.tar.gz",
+    "sha256": "c9e925e4924c5ad46123453d2d0e71671d780e8c14ac736de3ae48505dd9ffb8"
+  },
+  "datadog_dashboard": "https://app.datadoghq.com/dashboard/3xh-isq-8tr",
+  "started_at": "2026-11-12T13:25:00Z",
+  "finished_at": "2026-11-12T13:29:03Z"
+}

@@ -1,0 +1,18 @@
+services:
+  investment:
+    environment:
+      JAVA_AGENT_OPT: -javaagent:/opt/datadog/dd-java-agent.jar
+      DD_AGENT_HOST: datadog
+      DD_TRACE_ENABLED: "true"
+      DD_TRACE_SAMPLE_RATE: "1"
+      DD_PROFILING_ENABLED: "false"
+      DD_RUNTIME_METRICS_ENABLED: "false"
+      DD_JMXFETCH_ENABLED: "false"
+      DD_LOGS_INJECTION: "false"
+      DD_APPSEC_ENABLED: "false"
+      DD_IAST_ENABLED: "false"
+      DD_DATA_STREAMS_ENABLED: "false"
+      DD_DYNAMIC_INSTRUMENTATION_ENABLED: "false"
+      DD_REMOTE_CONFIG_ENABLED: "false"
+    volumes:
+      - ./artifacts/dd-java-agent.jar:/opt/datadog/dd-java-agent.jar:ro

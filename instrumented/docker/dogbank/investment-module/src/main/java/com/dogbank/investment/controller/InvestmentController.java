@@ -4,6 +4,7 @@ import com.dogbank.investment.dto.InvestmentPositionResponse;
 import com.dogbank.investment.dto.InvestmentProductResponse;
 import com.dogbank.investment.dto.InvestmentSubscriptionRequest;
 import com.dogbank.investment.service.InvestmentService;
+import com.dogbank.investment.service.AsyncInvestmentMetrics;
 import com.dogbank.investment.service.InvestmentService.RegistryFailureException;
 import com.dogbank.investment.service.InvestmentService.SyncFailureException;
 import org.springframework.http.HttpStatus;
@@ -25,9 +26,11 @@ import java.util.Map;
 public class InvestmentController {
 
     private final InvestmentService investmentService;
+    private final AsyncInvestmentMetrics metrics;
 
-    public InvestmentController(InvestmentService investmentService) {
+    public InvestmentController(InvestmentService investmentService, AsyncInvestmentMetrics metrics) {
         this.investmentService = investmentService;
+        this.metrics = metrics;
     }
 
     @GetMapping("/products")
@@ -42,7 +45,9 @@ public class InvestmentController {
 
     @PostMapping("/subscribe")
     public ResponseEntity<InvestmentPositionResponse> subscribe(@RequestBody InvestmentSubscriptionRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(investmentService.subscribe(request));
+        InvestmentPositionResponse position = investmentService.subscribe(request);
+        metrics.recordCommittedInvestment(request.productCode);
+        return ResponseEntity.status(HttpStatus.CREATED).body(position);
     }
 
     @ExceptionHandler(RegistryFailureException.class)

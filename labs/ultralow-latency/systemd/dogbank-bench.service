@@ -1,0 +1,14 @@
+[Unit]
+Description=DogBank dual-host HTTP experiment controller
+After=network-online.target dogbank-control.service
+Wants=network-online.target dogbank-control.service
+[Service]
+Type=simple
+KillMode=process
+User=root
+WorkingDirectory=/opt/dogbank/labs/ultralow-latency
+ExecStart=/usr/bin/python3 /opt/dogbank/labs/ultralow-latency/bench_server.py
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

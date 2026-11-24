@@ -3,6 +3,7 @@ package com.dogbank.registry.controller;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +26,15 @@ public class InvestmentRegistryController {
 
     private static final Logger auditLog = LoggerFactory.getLogger("investment.registry.audit");
     private static final Set<String> SUPPORTED_PRODUCTS = Set.of("CDI_100", "BTC");
+
+    private final long latencyMs;
+
+    public InvestmentRegistryController(@Value("${registry.simulated-latency-ms:80}") long latencyMs) {
+        if (latencyMs < 0) {
+            throw new IllegalArgumentException("registry.simulated-latency-ms must be non-negative");
+        }
+        this.latencyMs = latencyMs;
+    }
 
     @PostMapping("/register")
     public ResponseEntity<Map<String, Object>> registerInvestment(@RequestBody Map<String, Object> request) {
@@ -204,8 +214,11 @@ public class InvestmentRegistryController {
     }
 
     private void simulateLatency() {
+        if (latencyMs == 0) {
+            return;
+        }
         try {
-            Thread.sleep(80);
+            Thread.sleep(latencyMs);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

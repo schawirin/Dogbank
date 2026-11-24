@@ -556,6 +556,7 @@ const InvestmentsPage = () => {
           <p className="text-sm text-slate-500">
             Acompanhe seus aportes em CDI 100% e Bitcoin.
           </p>
+          {process.env.REACT_APP_LATENCY_LAB_ENABLED === 'true' && <button onClick={() => navigate('/broker')} className="text-sm text-violet-700 font-semibold mt-2">Abrir broker de simulação →</button>}
         </div>
         <Button
           variant="secondary"

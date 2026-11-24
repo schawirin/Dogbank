@@ -1,0 +1,6 @@
+services:
+  investment:
+    environment:
+      LAB_METRICS_ASYNC_ENABLED: "true"
+      DD_AGENT_HOST: datadog
+      DD_DOGSTATSD_PORT: "8125"

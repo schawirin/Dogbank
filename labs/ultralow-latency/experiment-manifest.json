@@ -1,0 +1,92 @@
+{
+  "study_id": "2b7c15b7b835",
+  "base_commit": "63f0517",
+  "engine": {
+    "name": "exchange-core",
+    "version": "0.5.3"
+  },
+  "jdk_runtime": "[0.000s][warning][os,container] Cgroup memory controller path at '/sys/fs/cgroup' seems to have moved to '/../session-158.scope', detected limits won't be accurate\n[0.000s][warning][os,container] Cgroup cpu controller path at '/sys/fs/cgroup' seems to have moved to '/../session-158.scope', detected limits won't be accurate\nopenjdk version \"21.0.13\" 2026-10-20 LTS\nOpenJDK Runtime Environment Temurin-21.0.13+9 (build 21.0.13+9-LTS)\nOpenJDK 64-Bit Server VM Temurin-21.0.13+9 (build 21.0.13+9-LTS, mixed mode, sharing)",
+  "application_image": "990b81388d33ee79cf0d5118500172ae07fc67de7177d9508f8757a9ca91c8b2",
+  "podman_images": [
+    "localhost/dogbank-latency-registry:local de95fa851645 sha256:065a57c02b0744289e3be9d01f3af4eea6cd36bd174129e0c3e9012124dc1290",
+    "localhost/dogbank-latency-investment:local 990b81388d33 sha256:a51a94ff91c2dc830c210c3dc73764531b0764e1996b1a2c56224e8cfa569735",
+    "<none>:<none> 4ba7d77a7455 sha256:a2186df69017f8d6c4178cb81a91b457beafd2594108b67826ae3e2f94d0df6a",
+    "<none>:<none> a6e3045558c4 sha256:379f0d12e8755a42d9e8ea82e5f4275f0dfc62a76d5bea8a30f8c60944eb3fd0",
+    "<none>:<none> 238ffc01828f sha256:9bb5ee93fed0b7e6256555ecf20fb2985ce6ca92e392371e6b08d402fd926535",
+    "<none>:<none> d8bce90ec5d5 sha256:14de089a3ad8848336a3f1caa3f7eaa90cc08dcfed4cbba512f41ada3ecd0dec",
+    "<none>:<none> 1302717f2157 sha256:20ac46e86f2cd45ed8e64fce35ea19415a4ef1a3df2bb9fefb04035aa3577aa1",
+    "<none>:<none> 25ec98e2a84c sha256:336341744a4b2e2b64a6b5565911118d56e8a92f07eb661c1f09dc85280150da",
+    "<none>:<none> 6ee455e627f9 sha256:33ef7343fb3542a7d0683ef76d8008f6d6881ef6836269423cc97a1ffe66a501",
+    "registry.datadoghq.com/agent:7.85.4 f30f5f3257c9 sha256:d0df2a5f7dcda4f702a1d47ef9bd25bdf772421140ef964537562d906129260a",
+    "docker.io/library/eclipse-temurin:21-jre-jammy 698d5bbc4b63 sha256:1eac8b8fee11ca7d6725a48bc5d41992ed1561504ebae25490d2d062847e8269",
+    "docker.io/library/postgres:16.4 6b14e73a48cf sha256:e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412",
+    "docker.io/library/maven:3.9.7-eclipse-temurin-21 98ca9b5cd278 sha256:3b5f7c15b1a16d3fdf09e6883cde602e4a5406cf5bdf6b251b8ac5c510219311"
+  ],
+  "measured_launcher_sha256": "c7d154716441de1991aa627c0eab6e5ee564cb3775f3b8a5266acf8edde62a65",
+  "measured_launcher_source": "#!/usr/bin/env bash\n# Native Podman launch on EC2: no container cgroup device BPF and no bridge/proxy.\nset -euo pipefail\ncd \"$(dirname \"$0\")\"\n[[ $(id -u) == 0 && $(uname -s) == Linux ]] || { echo 'Requires root on the dedicated Linux host.' >&2; exit 1; }\nif [[ -f .env ]]; then set -a; source .env; set +a; fi\nmode=${1:-control}\nstudy=${LAB_STUDY_ID:-manual}\n[[ \"$study\" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2\naction=${2:-status}\ncase \"$mode\" in control|agent|sdk|sdk-runtime|ebpf|async-metrics) ;; *) exit 2;; esac\nnames=(dogbank-latency-investment dogbank-latency-registry dogbank-latency-postgres dogbank-latency-datadog)\ncommon=(--detach --cgroups=disabled --network=host --security-opt label=disable)\ncase \"$action\" in\n  down|reset)\n    for name in \"${names[@]}\"; do podman rm -f \"$name\" >/dev/null 2>&1 || true; done\n    if [[ \"$action\" == reset ]]; then podman volume rm -f dogbank-latency-db >/dev/null 2>&1 || true; fi\n    ;;\n  up)\n    \"$0\" control reset\n    if [[ \"$mode\" != control ]]; then\n      : \"${DD_API_KEY:?Datadog credentials required}\"\n      probe=false; [[ \"$mode\" != ebpf ]] || probe=true\n      probe_options=()\n      if [[ \"$mode\" == ebpf ]]; then\n        probe_options=(-v /sys/kernel/debug:/sys/kernel/debug -v /lib/modules:/lib/modules:ro -v /usr/src:/usr/src:ro)\n      fi\n      # Agent privileges and cgroup/PID layout stay identical in every Agent-bearing\n      # treatment. Remove its remaining OCI device filter using the scoped helper below.\n      podman run --detach --network=host --privileged \"${probe_options[@]}\" --name dogbank-latency-datadog \\\n        --pid=host --env DD_API_KEY --env DD_SITE \\\n        -e \"DD_TAGS=scenario:$mode,study_id:$study,engine:exchange-core-0.5.3\" -e DD_ENV=latency-lab -e DD_HOSTNAME=dogbank-latency-sut \\\n        -e DD_APM_ENABLED=true -e DD_APM_NON_LOCAL_TRAFFIC=true -e DD_DOGSTATSD_NON_LOCAL_TRAFFIC=true \\\n        -e DD_LOGS_ENABLED=false -e DD_REMOTE_CONFIGURATION_ENABLED=false \\\n        -e DD_PROCESS_CONFIG_PROCESS_COLLECTION_ENABLED=false \\\n        -e \"DD_SYSTEM_PROBE_ENABLED=$probe\" -e \"DD_SYSTEM_PROBE_SERVICE_MONITORING_ENABLED=$probe\" \\\n        -e DD_SYSTEM_PROBE_PROCESS_SERVICE_INFERENCE_ENABLED=true \\\n        -e DD_RUNTIME_SECURITY_CONFIG_ENABLED=false -e DOCKER_HOST=unix:///run/podman/podman.sock \\\n        -v /run/podman/podman.sock:/run/podman/podman.sock:ro -v /proc:/host/proc:ro -v /sys/fs/cgroup:/host/sys/fs/cgroup:ro \\\n        \"${DD_AGENT_IMAGE:?Pin DD_AGENT_IMAGE to a digest}\" >/dev/null\n      python3 ./remove-agent-device-filter.py\n    fi\n    podman volume create dogbank-latency-db >/dev/null\n    podman run \"${common[@]}\" --name dogbank-latency-postgres \\\n      -e POSTGRES_DB=dogbank -e POSTGRES_USER=dogbank -e \"POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-dogbank-lab-only}\" \\\n      -v dogbank-latency-db:/var/lib/postgresql/data docker.io/library/postgres:16.4 >/dev/null\n    for attempt in {1..60}; do\n      if podman exec dogbank-latency-postgres pg_isready -U dogbank -d dogbank >/dev/null 2>&1; then break; fi\n      sleep 1\n    done\n    podman run \"${common[@]}\" --name dogbank-latency-registry \\\n      -e DD_SERVICE=dogbank-latency-registry -e DD_ENV=latency-lab \\\n      -e LOGGING_CONFIG=/config/log4j2-lab.xml -e LOGGING_LEVEL_ROOT=WARN \\\n      -e REGISTRY_SIMULATED_LATENCY_MS=0 -v \"$PWD/log4j2-lab.xml:/config/log4j2-lab.xml:ro\" \\\n      localhost/dogbank-latency-registry:local >/dev/null\n    sdk_options=(); async=false; runtime=false\n    [[ \"$mode\" != async-metrics ]] || async=true\n    [[ \"$mode\" != sdk-runtime ]] || runtime=true\n    if [[ \"$mode\" == sdk || \"$mode\" == sdk-runtime ]]; then\n      sdk_options=(-e JAVA_AGENT_OPT=-javaagent:/opt/datadog/dd-java-agent.jar -v \"$PWD/artifacts/dd-java-agent.jar:/opt/datadog/dd-java-agent.jar:ro\")\n    fi\n    podman run \"${common[@]}\" \"${sdk_options[@]}\" --name dogbank-latency-investment \\\n      -e \"LAB_MODE=$mode\" -e \"LAB_METRICS_ASYNC_ENABLED=$async\" \\\n      -e SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/dogbank \\\n      -e SPRING_DATASOURCE_USERNAME=dogbank -e \"SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-dogbank-lab-only}\" \\\n      -e INVESTMENT_REGISTRY_URL=http://127.0.0.1:8092 -e DD_AGENT_HOST=127.0.0.1 \\\n      -e DD_SERVICE=dogbank-latency-investment -e DD_ENV=latency-lab -e DD_VERSION=exchange-core-0.5.3 \\\n      -e \"DD_TAGS=scenario:$mode,study_id:$study,engine:exchange-core-0.5.3\" \\\n      -e DD_TRACE_ENABLED=true -e DD_TRACE_SAMPLE_RATE=1 -e DD_PROFILING_ENABLED=false \\\n      -e \"DD_RUNTIME_METRICS_ENABLED=$runtime\" -e \"DD_JMXFETCH_ENABLED=$runtime\" \\\n      -e DD_LOGS_INJECTION=false -e DD_APPSEC_ENABLED=false -e DD_IAST_ENABLED=false \\\n      -e DD_DATA_STREAMS_ENABLED=false -e DD_DYNAMIC_INSTRUMENTATION_ENABLED=false -e DD_REMOTE_CONFIG_ENABLED=false \\\n      -e LOGGING_CONFIG=/config/log4j2-lab.xml -e LOGGING_LEVEL_ROOT=WARN \\\n      -v \"$PWD/log4j2-lab.xml:/config/log4j2-lab.xml:ro\" localhost/dogbank-latency-investment:local >/dev/null\n    ready=false\n    for attempt in {1..90}; do\n      if curl -fsS http://127.0.0.1:8091/actuator/health >/dev/null 2>&1; then ready=true; break; fi\n      sleep 1\n    done\n    [[ \"$ready\" == true ]] || { podman logs --tail 30 dogbank-latency-investment >&2; exit 1; }\n    curl -fsS http://127.0.0.1:8091/api/latency/status\n    ;;\n  status)\n    podman ps --format '{{.Names}} {{.Status}}'\n    bpftool -j prog show\n    ;;\n  *) exit 2 ;;\nesac\n",
+  "quality_gate_version": 5,
+  "plan": [
+    {
+      "block": 1,
+      "mode": "control"
+    },
+    {
+      "block": 1,
+      "mode": "ebpf"
+    },
+    {
+      "block": 1,
+      "mode": "sdk"
+    },
+    {
+      "block": 2,
+      "mode": "ebpf"
+    },
+    {
+      "block": 2,
+      "mode": "control"
+    },
+    {
+      "block": 2,
+      "mode": "sdk"
+    },
+    {
+      "block": 3,
+      "mode": "control"
+    },
+    {
+      "block": 3,
+      "mode": "ebpf"
+    },
+    {
+      "block": 3,
+      "mode": "sdk"
+    }
+  ],
+  "post_collection_changes": [
+    "Agent host tags corrected to space-separated stable tags; benchmark runner and Java span attributes were already correct.",
+    "Dashboard link follows latest trade study and fixes its time window.",
+    "Null engine state is rejected with a validation error."
+  ],
+  "artifact_sha256": {
+    "report.json": "2c8b459a4be4867149f69b15b80e38387a87c1f65b093c8a4431ddcfc88b143a",
+    "001-control.csv.gz": "b1edb61274ae02c0edca44712880641d4327876d38333cfbd7d4e22809e784b4",
+    "001-control.json": "231fc333643eb3f3b0d2f00a45aa98636a59f4de8e0a15bd575f0f8b5ae492a4",
+    "002-ebpf.csv.gz": "cb4ba9777143399d7f3915daadec69e743ec79b166b241132d262a02c2b5af43",
+    "002-ebpf.json": "70a83454561f9d9fbd974d3a86cd413e8da1a4ba13c0a25d575bc9c097f69304",
+    "003-sdk.csv.gz": "d5b2b22d35c0931c540f9bd3c99a60b8e9f46ec248820fcbeeb0847a407eac08",
+    "003-sdk.json": "3e0b703fab2a597a61b144276b5116cbe96b2e1acfc6400642b17a158bf486f7",
+    "004-ebpf.csv.gz": "e904057892b1eb0fc3962aa3e1fd9c187ff76cb9d6023b6da7e44dca6f28c595",
+    "004-ebpf.json": "49c63fffd23dd89317ffff219ae90053a556679201237106427e97395a94fc1a",
+    "005-control.csv.gz": "07aff78890d8f4c50a620d24067a9a361f1839b78803d362a96de6fa12daf160",
+    "005-control.json": "de186fc9dfa9df534e79e4158755630487c464e9831314d85b459aa72534ee2c",
+    "006-sdk.csv.gz": "f6646d94d1663416d7a56728f18b30a4a170ab1eb5a4e4cd31a26d8f38e28f84",
+    "006-sdk.json": "e023091bfbff025b2db73a93b90429df5a479bbea3e945a62a92e0586554c579",
+    "007-control.csv.gz": "705f2dc414013d3adaef2b846f9e986c7027a95dcea3971b8c269ef31b8e5500",
+    "007-control.json": "ac4549009a5d161b792255e5700684fcbfddc218064a5c0777685e0df6f20f10",
+    "008-ebpf.csv.gz": "5c16b755720429096a578b179549e85408df3ec465a2c683dc2b3c01c6884ecd",
+    "008-ebpf.json": "7abab799921b980cb120e9a1cd2372f81cc8b25445f2fae79561345e93872c59",
+    "009-sdk.csv.gz": "98372c6a80d3b6326463054f94b0a3ee628c5257b22eca81d33cdf4a334e3fac",
+    "009-sdk.json": "63ea2a11c78096a56b6830698729eeae1076bb091c54c9214a55546e7d4c4a22"
+  }
+}

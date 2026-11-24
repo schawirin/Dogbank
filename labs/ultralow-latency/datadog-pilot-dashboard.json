@@ -1,0 +1,429 @@
+{
+  "title": "DogBank | RESULTADO DO PILOTO — Controle, SDK, eBPF",
+  "description": "Visão fixa e legível do estudo concluído 2b7c15b7b835. Média/p99, valores exatos, diferenças pareadas e cobertura dos cenários. Pendentes: async-metrics, Agent isolado e SDK-runtime no Exchange Core.",
+  "widgets": [
+    {
+      "definition": {
+        "type": "note",
+        "content": "## DogBank · Resultado do piloto — 11/11/2026\n**3.608 ordens · 9 rodadas válidas · 19:40–19:56 BRT · Exchange Core 0.5.3.** Janela fixa do ensaio concluído: os dados permanecem visíveis ao abrir em outro horário. `control` = controle; `sdk` = Java SDK + Agent; `ebpf` = USM + Agent. [DogBank](http://54.159.172.25:8080/broker) · [Rodadas e CSV](http://54.159.172.25:8080/latency-lab)",
+        "background_color": "white",
+        "font_size": "14",
+        "text_align": "left",
+        "has_padding": true
+      },
+      "layout": {
+        "width": 12,
+        "height": 1,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "definition": {
+        "type": "bar_chart",
+        "title": "Média HTTP · menor é melhor (ms)",
+        "time": {
+          "type": "fixed",
+          "from": 1794436814000,
+          "to": 1794437858000
+        },
+        "style": {
+          "display": {
+            "type": "flat"
+          },
+          "scaling": "absolute",
+          "palette": "semantic"
+        },
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.summary.http.mean_ms{env:latency-lab,engine:exchange-core-0.5.3,workload:trade,study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1",
+                "alias": "Média HTTP · menor é melhor (ms)",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              }
+            ],
+            "sort": {
+              "count": 3,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "layout": {
+        "width": 6,
+        "height": 3,
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "definition": {
+        "type": "bar_chart",
+        "title": "p99 HTTP · 99% das ordens até este tempo (ms)",
+        "time": {
+          "type": "fixed",
+          "from": 1794436814000,
+          "to": 1794437858000
+        },
+        "style": {
+          "display": {
+            "type": "flat"
+          },
+          "scaling": "absolute",
+          "palette": "semantic"
+        },
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.summary.http.p99_ms{env:latency-lab,engine:exchange-core-0.5.3,workload:trade,study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1",
+                "alias": "p99 HTTP · 99% das ordens até este tempo (ms)",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              }
+            ],
+            "sort": {
+              "count": 3,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "layout": {
+        "width": 6,
+        "height": 3,
+        "x": 6,
+        "y": 1
+      }
+    },
+    {
+      "definition": {
+        "type": "query_table",
+        "title": "Valores exatos · HTTP e comando do motor (ms)",
+        "has_search_bar": "never",
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.summary.http.mean_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q2",
+                "query": "avg:dogbank.bench.summary.http.p95_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q3",
+                "query": "avg:dogbank.bench.summary.http.p99_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q4",
+                "query": "avg:dogbank.bench.summary.engine_command.mean_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q5",
+                "query": "avg:dogbank.bench.summary.engine_command.p99_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q6",
+                "query": "avg:dogbank.bench.summary.requests{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q7",
+                "query": "avg:dogbank.bench.summary.valid_rounds{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1",
+                "alias": "HTTP média",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q2",
+                "alias": "HTTP p95",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q3",
+                "alias": "HTTP p99",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q4",
+                "alias": "Comando motor média",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q5",
+                "alias": "Comando motor p99",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q6",
+                "alias": "Requisições",
+                "number_format": {
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q7",
+                "alias": "Rodadas"
+              }
+            ],
+            "sort": {
+              "count": 20,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ],
+        "time": {
+          "type": "fixed",
+          "from": 1794436814000,
+          "to": 1794437858000
+        }
+      },
+      "layout": {
+        "width": 12,
+        "height": 2,
+        "x": 0,
+        "y": 4
+      }
+    },
+    {
+      "definition": {
+        "type": "query_table",
+        "title": "Diferença HTTP versus controle · 3 pares, IC95% exploratório",
+        "has_search_bar": "never",
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.summary.delta_mean_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835 AND scenario IN (sdk,ebpf)} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q2",
+                "query": "avg:dogbank.bench.summary.delta_percent{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835 AND scenario IN (sdk,ebpf)} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q3",
+                "query": "avg:dogbank.bench.summary.ci95_low_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835 AND scenario IN (sdk,ebpf)} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q4",
+                "query": "avg:dogbank.bench.summary.ci95_high_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835 AND scenario IN (sdk,ebpf)} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q5",
+                "query": "avg:dogbank.bench.summary.paired_rounds{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835 AND scenario IN (sdk,ebpf)} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q6",
+                "query": "avg:dogbank.bench.summary.evidence_sufficient{env:latency-lab AND engine:exchange-core-0.5.3 AND workload:trade AND study_id:2b7c15b7b835 AND scenario IN (sdk,ebpf)} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1 * 1000",
+                "alias": "Δ média",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "microsecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q2",
+                "alias": "Δ relativo",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "percent"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q3 * 1000",
+                "alias": "IC95 inferior",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "microsecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q4 * 1000",
+                "alias": "IC95 superior",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "microsecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q5",
+                "alias": "Pares"
+              },
+              {
+                "formula": "q6",
+                "alias": "Evidência suficiente (1=sim)"
+              }
+            ],
+            "sort": {
+              "count": 20,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ],
+        "time": {
+          "type": "fixed",
+          "from": 1794436814000,
+          "to": 1794437858000
+        }
+      },
+      "layout": {
+        "width": 12,
+        "height": 2,
+        "x": 0,
+        "y": 6
+      }
+    },
+    {
+      "definition": {
+        "type": "note",
+        "content": "### Cobertura dos cenários\n| Cenário | Programas BPF | Trabalho de observação no trade | Exchange Core neste piloto |\n|---|---|---|---|\n| Controle | 0 antes/depois | Sem exportação por trade; referência na outra EC2 | 3 rodadas, 1.202 ordens |\n| SDK + Agent | 0 antes/depois | Criação/gestão dos spans Java | 3 rodadas, 1.203 ordens |\n| eBPF/USM + Agent | 644 antes/depois; USM Running | Programas nos hooks do kernel + Agent | 3 rodadas, 1.203 ordens |\n| Métricas assíncronas + Agent | Previsto: 0 | Alocar/enfileirar evento; worker envia UDP | **Pendente*** |\n| Agent isolado | Previsto: 0 | Coletor, sem SDK/USM/fila customizada | **Pendente*** |\n\n**\\* Lacunas:** assíncrono foi validado no mock anterior, não nesta comparação com Exchange Core. Agent isolado separa o custo do coletor. SDK+runtime/JMX é diagnóstico adicional ainda pendente. Não há resultados zero inventados para esses modos.\n\n**Leitura científica:** mesma imagem/kernel, carga fixa, aquecimento excluído e timers comuns. Sem erros/iterações perdidas; CPU steal registrado = 0. Três blocos apenas, SDK por último nos três: falta balancear ordem e ampliar repetições/cargas. IC do eBPF inclui zero, não prova custo zero. HTTP/Spring/Spot e contraparte virtual não representam uma bolsa de microssegundos. Comando inclui fila/risco/confirmação, não só CPU do matching. [Próximas campanhas](https://app.datadoghq.com/dashboard/kpy-xpu-kk3) · Estudo `2b7c15b7b835`.",
+        "background_color": "yellow",
+        "font_size": "12",
+        "text_align": "left",
+        "has_padding": true
+      },
+      "layout": {
+        "width": 12,
+        "height": 4,
+        "x": 0,
+        "y": 8
+      }
+    }
+  ],
+  "layout_type": "ordered"
+}

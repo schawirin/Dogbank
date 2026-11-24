@@ -14,6 +14,8 @@ import DashboardPage from './pages/DashboardPage';
 import ExtractPage from './pages/ExtractPage';
 import CardsPage from './pages/CardsPage';
 import InvestmentsPage from './pages/InvestmentsPage';
+import LatencyLabPage from './pages/LatencyLabPage';
+import BrokerPage from './pages/BrokerPage';
 import PixTransferPage from './pages/PixTransferPage';
 import PixConfirmPage from './pages/PixConfirmPage';
 import PixReceiptPage from './pages/PixReceiptPage';
@@ -29,15 +31,21 @@ const AppContent = () => {
   const location = useLocation();
   const securityLabRoute = location.pathname.startsWith('/security-lab/');
 
+  if (process.env.REACT_APP_LATENCY_LAB_ONLY === 'true') {
+    return <Routes><Route path="/broker" element={<BrokerPage />} /><Route path="/latency-lab" element={<LatencyLabPage />} /><Route path="*" element={<Navigate to="/broker" replace />} /></Routes>;
+  }
+
   return (
     <>
       {/* Chatbot - Assistente Virtual com vulnerabilidade de Prompt Injection */}
-      {!securityLabRoute && <Chatbot accountId={user?.accountId} />}
+      {!securityLabRoute && !location.pathname.startsWith('/latency-lab') && <Chatbot accountId={user?.accountId} />}
       <Routes>
         {/* Rotas públicas */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/password" element={<PasswordPage />} />
+        <Route path="/latency-lab" element={<LatencyLabPage />} />
+        <Route path="/broker" element={<BrokerPage />} />
         <Route path="/security-lab/pix-demo" element={<SecurityLabPixDemoPage />} />
         <Route path="/security-lab/trusted-receiver" element={<SecurityLabTrustedReceiverPage />} />
 

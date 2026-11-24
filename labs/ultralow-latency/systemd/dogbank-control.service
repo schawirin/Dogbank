@@ -1,0 +1,13 @@
+[Unit]
+Description=DogBank clean startup baseline
+After=network-online.target podman.socket
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+KillMode=process
+TimeoutStartSec=180
+ExecStart=/opt/dogbank/labs/ultralow-latency/strict-host.sh control up
+ExecStop=/opt/dogbank/labs/ultralow-latency/strict-host.sh control down
+[Install]
+WantedBy=multi-user.target

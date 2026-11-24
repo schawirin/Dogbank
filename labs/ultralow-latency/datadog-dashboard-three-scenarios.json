@@ -1,0 +1,530 @@
+{
+  "title": "DogBank | Trades — Controle · USM/eBPF · SDK",
+  "description": "Duas EC2 com Exchange Core 0.5.3. Controle fixo em A; SDK e USM/eBPF alternam em B. Latência HTTP local; resultados exportados após cada rodada. Ranking observado, não estimativa isolada de overhead. Escolha uma campanha e seu intervalo de execução.",
+  "layout_type": "ordered",
+  "reflow_type": "fixed",
+  "template_variables": [
+    {
+      "name": "study_id",
+      "prefix": "study_id",
+      "defaults": [
+        "b3f45c3b5593"
+      ]
+    }
+  ],
+  "widgets": [
+    {
+      "id": 6644127562633311,
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "width": 12,
+        "height": 1
+      },
+      "definition": {
+        "type": "note",
+        "content": "**A: Controle** (sem Agent/SDK/BPF) → **B: USM/eBPF** ou **SDK** · DogBank + Exchange Core em ambas. **Menor latência = melhor resultado observado.**\nRodadas sequenciais: espaços nos gráficos são esperados. Aquecimento excluído; envio após a rodada. Piloto entre hosts: não isola overhead. [Abrir DogBank](http://3.86.191.99:8080/latency-lab)",
+        "font_size": "12",
+        "text_align": "left",
+        "vertical_align": "center",
+        "background_color": "white",
+        "has_padding": true,
+        "show_tick": false
+      }
+    },
+    {
+      "id": 2552373111871006,
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "width": 4,
+        "height": 2
+      },
+      "definition": {
+        "type": "toplist",
+        "title": "Ranking · menor média HTTP primeiro",
+        "style": {
+          "display": {
+            "type": "flat"
+          }
+        },
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "mean",
+                "aggregator": "last",
+                "query": "max:dogbank.bench.summary.http.mean_ms{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "mean",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  }
+                },
+                "limit": {
+                  "count": 3,
+                  "order": "asc"
+                }
+              }
+            ],
+            "style": {
+              "palette": "cool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 4795021858993555,
+      "definition": {
+        "requests": [
+          {
+            "formulas": [
+              {
+                "alias": "Média (ms)",
+                "formula": "mean"
+              },
+              {
+                "alias": "p95 (ms)",
+                "formula": "p95"
+              },
+              {
+                "alias": "p99 (ms)",
+                "formula": "p99"
+              },
+              {
+                "alias": "Trades medidos",
+                "formula": "requests"
+              }
+            ],
+            "queries": [
+              {
+                "aggregator": "last",
+                "data_source": "metrics",
+                "name": "mean",
+                "query": "max:dogbank.bench.summary.http.mean_ms{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              },
+              {
+                "aggregator": "last",
+                "data_source": "metrics",
+                "name": "p95",
+                "query": "max:dogbank.bench.summary.http.p95_ms{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              },
+              {
+                "aggregator": "last",
+                "data_source": "metrics",
+                "name": "p99",
+                "query": "max:dogbank.bench.summary.http.p99_ms{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              },
+              {
+                "aggregator": "last",
+                "data_source": "metrics",
+                "name": "requests",
+                "query": "max:dogbank.bench.summary.requests{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              }
+            ],
+            "response_format": "scalar",
+            "sort": {
+              "count": 3,
+              "order_by": [
+                {
+                  "type": "formula",
+                  "index": 0,
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ],
+        "title": "Resumo do trade · aquecimento excluído",
+        "type": "query_table",
+        "has_search_bar": "never"
+      },
+      "layout": {
+        "x": 4,
+        "y": 1,
+        "width": 8,
+        "height": 2
+      }
+    },
+    {
+      "id": 3895488608380136,
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "width": 6,
+        "height": 3
+      },
+      "definition": {
+        "type": "timeseries",
+        "title": "Latência média HTTP durante os trades · ms",
+        "show_legend": true,
+        "legend_layout": "horizontal",
+        "legend_columns": [
+          "value"
+        ],
+        "yaxis": {
+          "scale": "linear",
+          "min": "0",
+          "include_zero": true
+        },
+        "requests": [
+          {
+            "response_format": "timeseries",
+            "display_type": "line",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "avg:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:control}.rollup(avg,10).fill(null)"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "Controle · A",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  }
+                }
+              }
+            ],
+            "style": {
+              "palette": "green",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          },
+          {
+            "response_format": "timeseries",
+            "display_type": "line",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "avg:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:ebpf}.rollup(avg,10).fill(null)"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "USM/eBPF · B",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  }
+                }
+              }
+            ],
+            "style": {
+              "palette": "blue",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          },
+          {
+            "response_format": "timeseries",
+            "display_type": "line",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "avg:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:sdk}.rollup(avg,10).fill(null)"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "SDK · B",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  }
+                }
+              }
+            ],
+            "style": {
+              "palette": "purple",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 860838013600001,
+      "layout": {
+        "x": 6,
+        "y": 3,
+        "width": 6,
+        "height": 3
+      },
+      "definition": {
+        "type": "timeseries",
+        "title": "Pico de latência HTTP por intervalo · ms",
+        "show_legend": true,
+        "legend_layout": "horizontal",
+        "legend_columns": [
+          "value"
+        ],
+        "yaxis": {
+          "scale": "linear",
+          "min": "0",
+          "include_zero": true
+        },
+        "requests": [
+          {
+            "response_format": "timeseries",
+            "display_type": "line",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "max:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:control}.rollup(max,10).fill(null)"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "Controle · A",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  }
+                }
+              }
+            ],
+            "style": {
+              "palette": "green",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          },
+          {
+            "response_format": "timeseries",
+            "display_type": "line",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "max:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:ebpf}.rollup(max,10).fill(null)"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "USM/eBPF · B",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  }
+                }
+              }
+            ],
+            "style": {
+              "palette": "blue",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          },
+          {
+            "response_format": "timeseries",
+            "display_type": "line",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "max:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:sdk}.rollup(max,10).fill(null)"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "SDK · B",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  }
+                }
+              }
+            ],
+            "style": {
+              "palette": "purple",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 860838013600002,
+      "layout": {
+        "x": 0,
+        "y": 6,
+        "width": 6,
+        "height": 2
+      },
+      "definition": {
+        "type": "timeseries",
+        "title": "Trades medidos ao longo da execução · contagem por intervalo",
+        "show_legend": true,
+        "legend_layout": "horizontal",
+        "legend_columns": [
+          "value"
+        ],
+        "yaxis": {
+          "scale": "linear",
+          "min": "0",
+          "include_zero": true
+        },
+        "requests": [
+          {
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "count:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:control}.rollup(sum,10).as_count()"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "Controle · A"
+              }
+            ],
+            "style": {
+              "palette": "green",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          },
+          {
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "count:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:ebpf}.rollup(sum,10).as_count()"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "USM/eBPF · B"
+              }
+            ],
+            "style": {
+              "palette": "blue",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          },
+          {
+            "response_format": "timeseries",
+            "display_type": "bars",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q",
+                "query": "count:dogbank.bench.http_latency_ms{protocol:dual-host-local-http-v3,$study_id,valid:true,scenario:sdk}.rollup(sum,10).as_count()"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q",
+                "alias": "SDK · B"
+              }
+            ],
+            "style": {
+              "palette": "purple",
+              "line_type": "solid",
+              "line_width": "thick"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 4479549467368794,
+      "definition": {
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "name": "invalid",
+                "data_source": "metrics",
+                "aggregator": "last",
+                "query": "max:dogbank.bench.summary.invalid_rounds{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              },
+              {
+                "name": "errors",
+                "data_source": "metrics",
+                "aggregator": "last",
+                "query": "max:dogbank.bench.summary.error_count{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              },
+              {
+                "name": "drops",
+                "data_source": "metrics",
+                "aggregator": "last",
+                "query": "max:dogbank.bench.summary.dropped_iterations{protocol:dual-host-local-http-v3 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "invalid",
+                "alias": "Inválidas"
+              },
+              {
+                "formula": "errors",
+                "alias": "Erros"
+              },
+              {
+                "formula": "drops",
+                "alias": "Perdas"
+              }
+            ],
+            "sort": {
+              "count": 3,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ],
+        "title": "Qualidade · rodadas inválidas, erros e perdas",
+        "type": "query_table",
+        "has_search_bar": "never"
+      },
+      "layout": {
+        "x": 6,
+        "y": 6,
+        "width": 6,
+        "height": 2
+      }
+    }
+  ]
+}

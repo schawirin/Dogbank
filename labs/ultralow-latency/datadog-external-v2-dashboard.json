@@ -1,0 +1,380 @@
+{
+  "title": "DogBank | Lab v2 — Controle, USM e SDK · medição externa",
+  "description": "Protocolo external-http-v2. Comparação HTTP externa com cenários e diagnósticos explícitos. Resultados exploratórios.",
+  "layout_type": "ordered",
+  "template_variables": [
+    {
+      "name": "study_id",
+      "prefix": "study_id",
+      "defaults": [
+        "bab5df99eb10"
+      ]
+    }
+  ],
+  "widgets": [
+    {
+      "definition": {
+        "type": "note",
+        "content": "**DogBank · medição externa v2** — Controle, USM/eBPF + Agent e SDK Datadog + Agent. Selecione uma campanha em `study_id`. HTTP medido na outra EC2; publicação após cada rodada; cronômetros do lab desligados nos três. **Resultados exploratórios, sem conclusão automática de overhead zero ou segurança em trading.** [Lab e dados brutos](http://54.159.172.25:8080/latency-lab)",
+        "background_color": "white",
+        "font_size": "12",
+        "text_align": "left",
+        "has_padding": true
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "width": 12,
+        "height": 1
+      }
+    },
+    {
+      "definition": {
+        "type": "bar_chart",
+        "title": "Média HTTP · três cenários principais (ms)",
+        "style": {
+          "display": {
+            "type": "flat"
+          },
+          "scaling": "absolute",
+          "palette": "semantic"
+        },
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.summary.http.mean_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1",
+                "alias": "Média HTTP · três cenários principais (ms)",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              }
+            ],
+            "sort": {
+              "count": 3,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "layout": {
+        "width": 6,
+        "height": 3,
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "definition": {
+        "type": "bar_chart",
+        "title": "p99 HTTP · três cenários principais (ms)",
+        "style": {
+          "display": {
+            "type": "flat"
+          },
+          "scaling": "absolute",
+          "palette": "semantic"
+        },
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.summary.http.p99_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id AND scenario IN (control,ebpf,sdk)} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1",
+                "alias": "p99 HTTP · três cenários principais (ms)",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              }
+            ],
+            "sort": {
+              "count": 3,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "layout": {
+        "width": 6,
+        "height": 3,
+        "x": 6,
+        "y": 1
+      }
+    },
+    {
+      "definition": {
+        "type": "query_table",
+        "title": "Resumo · todos os cenários medidos e diagnósticos",
+        "has_search_bar": "never",
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.summary.http.mean_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q2",
+                "query": "avg:dogbank.bench.summary.http.p95_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q3",
+                "query": "avg:dogbank.bench.summary.http.p99_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q4",
+                "query": "avg:dogbank.bench.summary.delta_mean_ms{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q5",
+                "query": "avg:dogbank.bench.summary.requests{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q6",
+                "query": "avg:dogbank.bench.summary.valid_rounds{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1",
+                "alias": "Média HTTP",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q2",
+                "alias": "p95",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q3",
+                "alias": "p99",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "millisecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q4 * 1000",
+                "alias": "Δ vs controle",
+                "number_format": {
+                  "unit": {
+                    "type": "canonical_unit",
+                    "unit_name": "microsecond"
+                  },
+                  "unit_scale": null
+                }
+              },
+              {
+                "formula": "q5",
+                "alias": "Requisições"
+              },
+              {
+                "formula": "q6",
+                "alias": "Rodadas com verificações OK"
+              }
+            ],
+            "sort": {
+              "count": 10,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 4,
+        "width": 12,
+        "height": 3
+      }
+    },
+    {
+      "definition": {
+        "type": "query_table",
+        "title": "Verificações por cenário · médias das rodadas, detalhes no relatório",
+        "has_search_bar": "never",
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "q1",
+                "query": "avg:dogbank.bench.round.bpf_programs{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q2",
+                "query": "avg:dogbank.bench.round.sdk_loaded{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q3",
+                "query": "avg:dogbank.bench.round.agent_running{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q4",
+                "query": "avg:dogbank.bench.round.internal_timers{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q5",
+                "query": "avg:dogbank.bench.summary.invalid_rounds{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q6",
+                "query": "avg:dogbank.bench.summary.error_count{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              },
+              {
+                "data_source": "metrics",
+                "name": "q7",
+                "query": "avg:dogbank.bench.summary.dropped_iterations{env:latency-lab AND engine:exchange-core-0.5.3 AND protocol:external-http-v2 AND $study_id} by {scenario}",
+                "aggregator": "last"
+              }
+            ],
+            "formulas": [
+              {
+                "formula": "q1",
+                "alias": "Programas BPF"
+              },
+              {
+                "formula": "q2",
+                "alias": "SDK (1=on)"
+              },
+              {
+                "formula": "q3",
+                "alias": "Agent (1=on)"
+              },
+              {
+                "formula": "q4",
+                "alias": "Timers do lab (1=on)"
+              },
+              {
+                "formula": "q5",
+                "alias": "Rodadas inválidas"
+              },
+              {
+                "formula": "q6",
+                "alias": "Erros"
+              },
+              {
+                "formula": "q7",
+                "alias": "Iterações perdidas"
+              }
+            ],
+            "sort": {
+              "count": 10,
+              "order_by": [
+                {
+                  "type": "group",
+                  "name": "scenario",
+                  "order": "asc"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 7,
+        "width": 12,
+        "height": 2
+      }
+    },
+    {
+      "definition": {
+        "type": "note",
+        "content": "**Como ler:** `control`: sem Agent/SDK/BPF/exportação por trade, medição externa. `ebpf`: USM + Agent. `sdk`: Java SDK + Agent.\n\n**Diagnósticos:** `agent` isola o coletor; `async-metrics` acrescenta fila + worker UDP; `internal-timers` é controle + cronômetros do lab. Compare async com Agent para investigar o custo incremental da fila/worker.\n\n**Limites:** inventário BPF antes/depois; suporte do kernel mantido. Mesma imagem e timers desligados nos três principais. Ciclos de seis blocos balanceiam as três condições; qualquer IC continua exploratório. Uma validação curta não quantifica overhead. Programas USM e spans Java oferecem coberturas diferentes. Atividade de telemetria não garante entrega integral. HTTP/Spring/Spot com liquidez sintética não representa uma bolsa em produção. Os dados v1 permanecem em painéis históricos e não são misturados aqui.",
+        "background_color": "white",
+        "font_size": "12",
+        "text_align": "left",
+        "has_padding": true
+      },
+      "layout": {
+        "x": 0,
+        "y": 9,
+        "width": 12,
+        "height": 3
+      }
+    }
+  ]
+}

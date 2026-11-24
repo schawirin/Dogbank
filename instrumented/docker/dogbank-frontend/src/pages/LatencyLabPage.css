@@ -1,0 +1,19 @@
+.latency-lab > header > div { padding-top: 10px; padding-bottom: 10px; max-width: 1500px; }
+.latency-lab > main { padding-top: 14px; padding-bottom: 12px; max-width: 1500px; }
+.latency-lab > main > * + * { margin-top: 12px; }
+.lab-compact-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.lab-compact-heading h1 { font-size: 20px; font-weight: 700; letter-spacing: -.5px; }.lab-compact-heading span { font-size: 11px; color: #94a3b8; }
+.lab-configuration { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+.lab-configuration > summary { cursor: pointer; padding: 12px 16px; color: #475569; font-size: 12px; font-weight: 600; }.lab-configuration > summary span { margin-left: 16px; font-size: 10px; font-weight: 400; color: #94a3b8; }
+.lab-configuration > div { padding: 0 12px 12px; gap: 12px; }.lab-configuration section { padding: 14px; border-radius: 10px; }.lab-configuration label.rounded-xl { padding: 10px; }.lab-configuration h2 { font-size: 14px; }
+.latency-lab > main > section { padding: 16px; border-radius: 12px; }.latency-lab > main > section h2 { font-size: 15px; }.latency-lab table { font-size: 12px; }.latency-lab table td { padding-top: 10px; padding-bottom: 10px; }
+@media (max-width: 700px) { .lab-compact-heading { display: block; }.lab-compact-heading span { display: none; }.lab-configuration > summary span { display: block; margin: 4px 0 0; } }
+
+.latency-lab table th, .latency-lab table td { padding-right: 16px; }.latency-lab > main > section > .mb-5 { margin-bottom: 12px; }
+
+.lab-ranking-heading { display:flex; justify-content:space-between; gap:12px; margin:12px 0 8px; font-size:12px; }.lab-ranking-heading span { color:#64748b; }
+.lab-ranking { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+.lab-rank-card { display:flex; align-items:center; gap:14px; padding:14px; border:1px solid #e2e8f0; border-top:3px solid var(--scenario-color); border-radius:10px; background:#f8fafc; }
+.lab-rank-position { font-size:23px; font-weight:800; color:var(--scenario-color); }.lab-rank-name { display:block; font-size:11px; color:#475569; }.lab-rank-card strong { display:block; font-size:25px; font-variant-numeric:tabular-nums; letter-spacing:-.6px; }.lab-rank-card small { font-size:12px; font-weight:500; }.lab-rank-detail { display:block; font-size:10px; color:#64748b; }
+.lab-timeline-link { display:inline-flex; align-items:center; gap:7px; margin-top:12px; font-size:12px; color:#6d28d9; font-weight:600; }
+@media(max-width:700px) { .lab-ranking { grid-template-columns:1fr; }.lab-rank-card { padding:10px; } }

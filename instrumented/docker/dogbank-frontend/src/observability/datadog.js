@@ -35,7 +35,7 @@ const sanitizeLogEvent = (event) => {
 
 const globalScope = typeof window !== 'undefined' ? window : {};
 
-if (!globalScope.__DOGBANK_FRONTEND_DATADOG_INITIALIZED__) {
+if (process.env.REACT_APP_LATENCY_LAB_ONLY !== 'true' && !globalScope.__DOGBANK_FRONTEND_DATADOG_INITIALIZED__) {
   datadogLogs.init({
     clientToken,
     site,

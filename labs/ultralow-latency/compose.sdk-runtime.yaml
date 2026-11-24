@@ -1,0 +1,5 @@
+services:
+  investment:
+    environment:
+      DD_RUNTIME_METRICS_ENABLED: "true"
+      DD_JMXFETCH_ENABLED: "true"

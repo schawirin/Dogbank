@@ -1,0 +1,10 @@
+**
+!instrumented/
+!instrumented/docker/
+!instrumented/docker/dogbank/
+!instrumented/docker/dogbank/investment-module/
+!instrumented/docker/dogbank/investment-module/pom.xml
+!instrumented/docker/dogbank/investment-module/src/**
+!instrumented/docker/dogbank/investment-registry-mock/
+!instrumented/docker/dogbank/investment-registry-mock/pom.xml
+!instrumented/docker/dogbank/investment-registry-mock/src/**

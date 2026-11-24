@@ -1,0 +1,66 @@
+name: dogbank-latency
+services:
+  postgres:
+    image: docker.io/library/postgres:16.4
+    environment:
+      POSTGRES_DB: dogbank
+      POSTGRES_USER: dogbank
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dogbank-lab-only}
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dogbank -d dogbank"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  registry:
+    image: localhost/dogbank-latency-registry:local
+    build:
+      context: ../..
+      dockerfile: labs/ultralow-latency/Dockerfile
+      args: {MODULE: investment-registry-mock}
+    environment:
+      DD_SERVICE: dogbank-latency-registry
+      DD_ENV: latency-lab
+      LAB_MODE: ${STUDY_MODE:-control}
+      REGISTRY_SIMULATED_LATENCY_MS: ${REGISTRY_SIMULATED_LATENCY_MS:-0}
+      LOGGING_CONFIG: /config/log4j2-lab.xml
+      LOGGING_LEVEL_ROOT: WARN
+    volumes: ["./log4j2-lab.xml:/config/log4j2-lab.xml:ro"]
+  investment:
+    image: localhost/dogbank-latency-investment:local
+    labels:
+      org.dogbank.latency.mode: ${STUDY_MODE:-control}
+    build:
+      context: ../..
+      dockerfile: labs/ultralow-latency/Dockerfile
+      args: {MODULE: investment-module}
+    depends_on:
+      postgres: {condition: service_healthy}
+      registry: {condition: service_started}
+    ports: ["${LAB_BIND_IP:-127.0.0.1}:${LAB_PORT:-8091}:8091"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dogbank
+      SPRING_DATASOURCE_USERNAME: dogbank
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-dogbank-lab-only}
+      INVESTMENT_REGISTRY_URL: http://registry:8092
+      LOGGING_CONFIG: /config/log4j2-lab.xml
+      LOGGING_LEVEL_ROOT: WARN
+      DD_SERVICE: dogbank-latency-investment
+      DD_ENV: latency-lab
+      LAB_MODE: ${STUDY_MODE:-control}
+    volumes: ["./log4j2-lab.xml:/config/log4j2-lab.xml:ro"]
+  load:
+    image: docker.io/grafana/k6:0.54.0
+    profiles: [load]
+    environment:
+      BASE_URL: http://investment:8091
+      WORKLOAD: ${WORKLOAD:-trade}
+      RATE: ${RATE:-100}
+      WARMUP_SECONDS: ${WARMUP_SECONDS:-60}
+      DURATION_SECONDS: ${DURATION_SECONDS:-120}
+      PREALLOCATED_VUS: ${PREALLOCATED_VUS:-50}
+      MAX_VUS: ${MAX_VUS:-50}
+    volumes: ["./load.js:/scripts/load.js:ro"]
+    command: [run, /scripts/load.js]
+volumes:
+  database:

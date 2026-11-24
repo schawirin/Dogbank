@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN">
+  <Appenders><Console name="console"><PatternLayout pattern="%d %-5p %c - %m%n"/></Console></Appenders>
+  <Loggers>
+    <Logger name="investment.audit" level="off"/>
+    <Logger name="investment.registry.audit" level="off"/>
+    <Root level="warn"><AppenderRef ref="console"/></Root>
+  </Loggers>
+</Configuration>
