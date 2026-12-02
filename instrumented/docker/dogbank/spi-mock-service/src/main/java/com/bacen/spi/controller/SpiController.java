@@ -1,8 +1,16 @@
 package com.bacen.spi.controller;
 
+import com.bacen.spi.service.SpiLiquidacaoService;
+import com.bacen.spi.util.Campos;
+import com.bacen.spi.util.Cenarios;
+import com.bacen.spi.util.Icom;
+import com.bacen.spi.util.Participantes;
+import com.bacen.spi.util.Tags;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,12 +33,15 @@ public class SpiController {
     private static final Logger log = LoggerFactory.getLogger(SpiController.class);
     private final Random random = new Random();
 
+    @Autowired
+    private SpiLiquidacaoService liquidacao;
+
     /**
      * Endpoint de validação de transação PIX
      * Simula o endpoint real do BACEN: POST /api/v2/pix/validate
      */
     @PostMapping("/validate")
-    public ResponseEntity<Map<String, Object>> validatePixTransaction(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<?> validatePixTransaction(@RequestBody Map<String, Object> request) {
         String pixKey = (String) request.get("pixKey");
         Double amount = ((Number) request.get("amount")).doubleValue();
         String senderDocument = (String) request.get("senderDocument");
@@ -45,37 +56,80 @@ public class SpiController {
         // Verifica regras de negócio do SPI
         Map<String, Object> response = new HashMap<>();
         String spiTransactionId = generateSpiTransactionId();
-        
+        // Protocolo de armazenamento da mensagem no SPI (cabeçalho PI-ResourceId)
+        String resourceId = Icom.novoResourceId();
+        String e2e = Campos.texto(request.get("endToEndId"), "E-SEM-ID");
+        Tags.put("pix.icom.resource_id", resourceId);
+
         // Simula diferentes cenários de resposta
         if (amount == 100.00 || amount == 101.01) {
-            // Timeout simulado
+            // O recebedor não respondeu no prazo: o SPI rejeita e avisa (o conector desiste antes, em 4 s)
             log.warn("⏱️ [BACEN-SPI] Timeout na validação - Valor: R$ {}", amount);
             simulateLongDelay();
-            return errorResponse("SPI-TIMEOUT", "Timeout no processamento da transação", HttpStatus.REQUEST_TIMEOUT);
+            return rejeitada(resourceId, "SPI-TIMEOUT", "Timeout no processamento da transação",
+                    Icom.pacs002Rejeitada(resourceId, e2e, "AB03", Icom.ISPB_BCB,
+                            "Tempo esgotado aguardando o PSP recebedor"));
         }
-        
+
         if (amount == 666.66 || amount == 606.66) {
-            // Erro interno do SPI
+            // Falha na entrada da API: RFC 7807 em application/problem+xml (manual ICOM 2.1.1)
             log.error("❌ [BACEN-SPI] Erro interno do sistema SPI");
-            return errorResponse("SPI-INTERNAL-ERROR", "Erro interno do Sistema de Pagamentos Instantâneos", HttpStatus.INTERNAL_SERVER_ERROR);
+            log.error("🚨 [BACEN-SPI] HTTP 500 problem+xml type={}internal-server-error", Icom.TIPO_ERRO);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .contentType(MediaType.parseMediaType("application/problem+xml"))
+                    .body(Icom.problemXml("internal-server-error", "Erro interno do servidor."));
         }
-        
+
         if (amount > 100000.00) {
-            // Valor acima do limite
+            // Recusa de negócio pelo SPI: pacs.002 RJCT, motivo AM02 (valor não permitido)
             log.warn("⚠️ [BACEN-SPI] Valor acima do limite permitido: R$ {}", amount);
-            return errorResponse("SPI-LIMIT-EXCEEDED", "Valor excede o limite máximo permitido pelo SPI", HttpStatus.BAD_REQUEST);
+            return rejeitada(resourceId, "SPI-LIMIT-EXCEEDED", "Valor excede o limite máximo permitido pelo SPI",
+                    Icom.pacs002Rejeitada(resourceId, e2e, "AM02", Icom.ISPB_BCB,
+                            "Valor excede o limite permitido"));
         }
-        
-        // Transação aprovada
+
+        // ===== Liquidação: validar a pacs.008, conferir a conta PI, ouvir o recebedor, liquidar =====
+        String endToEndId = Campos.texto(request.get("endToEndId"), "E-SEM-ID");
+        String ispbPagador = Campos.texto(request.get("ispbPagador"), Participantes.ISPB_DOGBANK);
+        String ispbRecebedor = Campos.texto(request.get("ispbRecebedor"), Participantes.ISPB_DESCONHECIDO);
+        String participanteRecebedor = Campos.texto(request.get("participanteRecebedor"), "PSP-EXTERNO");
+        Tags.put("pix.end_to_end_id", endToEndId);
+        Tags.put("pix.valor", amount);
+
+        liquidacao.validarMensagem(endToEndId, Campos.texto(request.get("pacs008"), ""),
+                Campos.texto(request.get("assinatura"), ""));
+        liquidacao.verificarSaldoContaPI(ispbPagador, amount);
+        Map<String, Object> pacs002Recebedor = liquidacao.encaminharAoRecebedor(
+                endToEndId, amount, pixKey, ispbRecebedor, participanteRecebedor);
+        if (!"ACSC".equals(String.valueOf(pacs002Recebedor.get("status")))) {
+            // Recusa do PSP recebedor: pacs.002 RJCT com o ISPB dele como Orgtr
+            String motivo = Campos.texto(pacs002Recebedor.get("motivo"), "AC03");
+            return rejeitada(resourceId, "SPI-RECEBEDOR-REJEITOU", "PSP recebedor rejeitou a transação",
+                    Icom.pacs002Rejeitada(resourceId, e2e, motivo, ispbRecebedor,
+                            "Rejeitada pelo PSP recebedor"));
+        }
+        spiTransactionId = liquidacao.liquidar(endToEndId, amount, ispbPagador, ispbRecebedor);
+
+        if (Cenarios.ehRecebedorLento(amount) && !Boolean.TRUE.equals(request.get("viaIcom"))) {
+            // R$ 150: o conector do PSP pagador já desistiu de esperar (4 s). Como na RSFN,
+            // a pacs.002 segue pela fila de retorno e chega ao pagador depois do erro.
+            liquidacao.notificarPagador(endToEndId, spiTransactionId, "ACSC");
+        }
+
+        // Transação aprovada: pacs.002 ACSC (liquidação concluída, para o PSP pagador)
+        Map<String, Object> pix = Icom.pacs002Liquidada(resourceId, e2e, amount);
         response.put("status", "APPROVED");
         response.put("spiTransactionId", spiTransactionId);
         response.put("message", "Transação validada com sucesso pelo SPI");
         response.put("timestamp", System.currentTimeMillis());
         response.put("processingTimeMs", random.nextInt(100) + 50);
-        
-        log.info("✅ [BACEN-SPI] Transação aprovada - SPI ID: {}", spiTransactionId);
-        
-        return ResponseEntity.ok(response);
+        response.put("pix", pix);
+        Tags.put("pix.tx_sts", "ACSC");
+
+        log.info("✅ [BACEN-SPI] Transação aprovada - SPI ID: {}, pacs.002 TxSts=ACSC, PI-ResourceId={}",
+                spiTransactionId, resourceId);
+
+        return ResponseEntity.ok().header("PI-ResourceId", resourceId).body(response);
     }
     
     /**
@@ -109,17 +163,23 @@ public class SpiController {
         return ResponseEntity.ok(response);
     }
     
-    private ResponseEntity<Map<String, Object>> errorResponse(String errorCode, String message, HttpStatus status) {
+    /** Recusa de negócio: HTTP 200 (a mensagem foi aceita) com a pacs.002 RJCT. */
+    private ResponseEntity<Map<String, Object>> rejeitada(String resourceId, String errorCode, String message,
+                                                          Map<String, Object> pix) {
         Map<String, Object> response = new HashMap<>();
         response.put("status", "FAILED");
         response.put("errorCode", errorCode);
         response.put("message", message);
         response.put("timestamp", System.currentTimeMillis());
-        
-        log.error("🚨 [BACEN-SPI] Erro: {} - {}", errorCode, message);
-        
-        return ResponseEntity.status(status).body(response);
+        response.put("pix", pix);
+        Tags.put("pix.tx_sts", "RJCT");
+        Tags.put("pix.rsn_cd", String.valueOf(pix.get("rsn_cd")));
+        Tags.put("pix.orgtr", String.valueOf(pix.get("orgtr")));
+        log.error("🚨 [BACEN-SPI] pacs.002 TxSts=RJCT Cd={} Orgtr={} E2E={} ({})",
+                pix.get("rsn_cd"), pix.get("orgtr"), pix.get("orgnl_end_to_end_id"), errorCode);
+        return ResponseEntity.ok().header("PI-ResourceId", resourceId).body(response);
     }
+
     
     private void simulateNetworkLatency() {
         try {

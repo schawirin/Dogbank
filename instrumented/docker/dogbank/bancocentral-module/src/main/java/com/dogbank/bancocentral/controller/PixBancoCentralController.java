@@ -1,7 +1,9 @@
 package com.dogbank.bancocentral.controller;
 
+import com.dogbank.bancocentral.service.Pacs008Service;
 import com.dogbank.bancocentral.service.SpiExternalService;
 import com.dogbank.bancocentral.service.SpiExternalService.SpiValidationResult;
+import com.dogbank.bancocentral.util.Tags;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +23,9 @@ public class PixBancoCentralController {
     
     @Autowired
     private SpiExternalService spiExternalService;
+
+    @Autowired
+    private Pacs008Service pacs008Service;
 
     @PostMapping("/validate")
     public ResponseEntity<Map<String, Object>> validarPix(@RequestBody Map<String, Object> request) {
@@ -56,19 +61,27 @@ public class PixBancoCentralController {
             return erroResponse("PIX-DESTINATARIO-INVALIDO", "Conta do destinatário não encontrada", HttpStatus.NOT_FOUND);
         }
         
-        if (valor == 666.66) {
-            log.error("❌ [ERRO] Erro interno do Banco Central - Valor: R$ {}", valor);
-            return erroResponse("PIX-ERRO-INTERNO", "Erro interno do Banco Central", HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+        // R$ 666,66 segue para o SPI, que responde HTTP 500 em application/problem+xml (manual ICOM 2.1.1)
+
+        // Conector da fintech: pacs.008 (ISO 20022) montada e assinada antes de ir pela RSFN
+        String endToEndId = texto(request.get("endToEndId"), Pacs008Service.novoEndToEndId());
+        String ispbRecebedor = texto(request.get("ispbRecebedor"), "99999999");
+        String participanteRecebedor = texto(request.get("participanteRecebedor"), "PSP-EXTERNO");
+        Tags.put("pix.end_to_end_id", endToEndId);
+        String pacs008 = pacs008Service.montarPacs008(endToEndId, pixKey, valor, ispbRecebedor);
+        String assinatura = pacs008Service.assinarMensagem(pacs008);
 
         // Chama o SPI (Sistema de Pagamentos Instantâneos) do Banco Central
         log.info("📡 [BANCO CENTRAL] Consultando SPI para validação final...");
         String senderCpf = (String) request.getOrDefault("senderCpf", "00000000000");
-        SpiValidationResult spiResult = spiExternalService.validatePixTransaction(pixKey, valor, senderCpf);
+        SpiValidationResult spiResult = spiExternalService.validatePixTransaction(pixKey, valor, senderCpf,
+                endToEndId, ispbRecebedor, participanteRecebedor, pacs008, assinatura);
         
         if (!spiResult.isApproved()) {
             log.error("❌ [SPI] Transação rejeitada pelo SPI: {}", spiResult.getMessage());
-            return erroResponse(spiResult.getErrorCode(), spiResult.getMessage(), HttpStatus.BAD_REQUEST);
+            ResponseEntity<Map<String, Object>> erro = erroResponse(spiResult.getErrorCode(), spiResult.getMessage(), HttpStatus.BAD_REQUEST);
+            erro.getBody().put("pix", spiResult.getPix());
+            return erro;
         }
         
         // Transação aprovada
@@ -77,10 +90,19 @@ public class PixBancoCentralController {
         response.put("amount", valor);
         response.put("status", "APPROVED");
         response.put("spiTransactionId", spiResult.getSpiTransactionId());
+        response.put("pix", spiResult.getPix());
         
         log.info("✅ [SUCESSO] PIX aprovado - Chave: {}, Valor: R$ {}, SPI ID: {}", pixKey, valor, spiResult.getSpiTransactionId());
         
         return ResponseEntity.ok(response);
+    }
+
+    private static String texto(Object valor, String padrao) {
+        if (valor == null) {
+            return padrao;
+        }
+        String texto = String.valueOf(valor).trim();
+        return texto.isEmpty() ? padrao : texto;
     }
 
     private ResponseEntity<Map<String, Object>> erroResponse(String errorCode, String message, HttpStatus status) {

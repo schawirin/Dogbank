@@ -64,27 +64,32 @@ const PixTransferPage = () => {
     return true;
   };
 
+  // Consulta a chave no DICT. Devolve os dados do recebedor (ou null), para o submit não
+  // depender do state, que só atualiza no próximo render.
   const validatePixKey = async () => {
     if (!pixKey.trim()) {
       setPixKeyError('Digite uma chave PIX');
-      return false;
+      return null;
     }
     try {
       setValidatingKey(true);
       const result = await pixService.validatePixKey(pixKey.trim());
 
       if (result.valid) {
-        setRecipientInfo(result.user ?? { nome: 'Destinatário', banco: '' });
+        const recebedor = result.user ?? { nome: 'Destinatário', banco: '' };
+        setRecipientInfo(recebedor);
         setPixKeyError('');
-        return true;
+        return recebedor;
       }
 
+      setRecipientInfo(null);
       setPixKeyError(result.error || 'Chave PIX inválida');
-      return false;
+      return null;
     } catch (err) {
       console.error(err);
+      setRecipientInfo(null);
       setPixKeyError('Erro na validação da chave PIX');
-      return false;
+      return null;
     } finally {
       setValidatingKey(false);
     }
@@ -108,15 +113,15 @@ const PixTransferPage = () => {
     setGeneralError('');
 
     const amountOk = validateAmount();
-    const keyOk = await validatePixKey();
-    if (!amountOk || !keyOk) return;
+    const recebedor = await validatePixKey();
+    if (!amountOk || !recebedor) return;
 
     const numericAmount = parseFloat(amount.replace(/\./g, '').replace(',', '.'));
     trackProductAction('dogbank.pix.confirmation_opened', {
       amount: numericAmount,
       pix_key_type: pixKey.includes('@') ? 'email' : 'other',
       source_account_id: accountData?.id,
-      receiver_name: recipientInfo?.nome || '',
+      receiver_name: recebedor.nome || '',
     });
 
     // ✅ CORREÇÃO: Usar rota relativa para funcionar dentro do MainLayout
@@ -125,8 +130,12 @@ const PixTransferPage = () => {
         pixKey,
         amount: numericAmount.toFixed(2),
         description: description.trim(),
-        receiverName: recipientInfo?.nome || '',
-        receiverBank: recipientInfo?.banco || '',
+        receiverName: recebedor.nome || '',
+        receiverBank: recebedor.banco || '',
+        receiverDocument: recebedor.documento || '',
+        receiverAgency: recebedor.agencia || '',
+        receiverAccount: recebedor.conta || '',
+        endToEndId: recebedor.endToEndId,
         sourceAccountId: accountData?.id,
       },
     });

@@ -209,7 +209,7 @@ const DashboardPage = () => {
               {t('dash.no_tx')}
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2 stagger-children">
               {recentTx.map((tx) => (
                 <TransactionItem key={tx.id} tx={tx} currentAccountId={accountData?.id} />
               ))}

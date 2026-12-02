@@ -1,0 +1,41 @@
+# =============================================================================
+# OpenTelemetry Collector — configuração de VALIDAÇÃO (não usar no palco)
+# =============================================================================
+# Sem tail sampling: tudo o que o spi-mock-otel manda chega ao Datadog. Serve para
+# provar que o trace atravessa (DogBank → SPI OTel → recebedor) e que os spans OTel
+# entram no mesmo trace. Ative com ./tail-spans.sh validar e volte com
+# ./tail-spans.sh cliente.
+# =============================================================================
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 1s
+
+connectors:
+  datadog/connector: {}
+
+exporters:
+  datadog/exporter:
+    api:
+      key: ${env:DD_API_KEY}
+      site: ${env:DD_SITE}
+    hostname: dogbank-otel-collector
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [datadog/connector, datadog/exporter]
+    metrics:
+      receivers: [datadog/connector]
+      processors: [batch]
+      exporters: [datadog/exporter]

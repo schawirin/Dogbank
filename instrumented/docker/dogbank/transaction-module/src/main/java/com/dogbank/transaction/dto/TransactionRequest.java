@@ -9,6 +9,7 @@ public class TransactionRequest {
     private String pixKeyDestination;  // Para transferências via PIX
     private String description;  // Descrição opcional da transferência
     private String password;  // Senha da conta para validação (obrigatória para PIX)
+    private String endToEndId;  // EndToEndId da consulta ao DICT feita quando o cliente digitou a chave (opcional)
 
     // Getters e Setters
     public Long getAccountOriginId() {
@@ -51,5 +52,12 @@ public class TransactionRequest {
     }
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public String getEndToEndId() {
+        return endToEndId;
+    }
+    public void setEndToEndId(String endToEndId) {
+        this.endToEndId = endToEndId;
     }
 }

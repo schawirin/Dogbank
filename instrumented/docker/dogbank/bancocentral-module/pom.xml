@@ -50,6 +50,14 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
+        <!-- API do OpenTelemetry para atributos de negócio nos spans (pix.end_to_end_id etc.).
+             Com o agente Datadog exige DD_TRACE_OTEL_ENABLED=true; sem agente, vira no-op. -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+            <version>1.38.0</version>
+        </dependency>
+
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

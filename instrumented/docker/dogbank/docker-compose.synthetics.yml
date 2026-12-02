@@ -1,0 +1,24 @@
+# Worker de Synthetics (Private Location) para testar o DogBank local a partir do Datadog.
+#
+# Os testes sintéticos normais rodam na nuvem e não enxergam esta máquina. O worker roda na
+# rede do DogBank, busca os testes no Datadog e os executa aqui dentro; dogbank.lab
+# resolve para o nginx (alias de rede em docker-compose.full.yml).
+#
+# Uso:
+#   1. Datadog > Synthetic Monitoring > Settings > Private Locations > Add, e baixe o JSON.
+#   2. Salve o JSON em datadog/synthetics/worker-config.json (fica fora do Git).
+#   3. podman-compose -f docker-compose.full.yml -f docker-compose.podman.yml \
+#        -f docker-compose.synthetics.yml up -d --no-deps synthetics-private-location
+#   4. Nos testes, escolha a localização privada e use https://dogbank.lab
+#      (o certificado é autoassinado: ative "Ignore server certificate error").
+services:
+  synthetics-private-location:
+    image: gcr.io/datadoghq/synthetics-private-location-worker:latest
+    container_name: synthetics-private-location
+    # A imagem do worker é só amd64; no Mac com Apple Silicon roda emulada.
+    platform: linux/amd64
+    volumes:
+      - ./datadog/synthetics/worker-config.json:/etc/datadog/synthetics-check-runner.json:ro
+    networks:
+      - dogbank-network
+    restart: unless-stopped

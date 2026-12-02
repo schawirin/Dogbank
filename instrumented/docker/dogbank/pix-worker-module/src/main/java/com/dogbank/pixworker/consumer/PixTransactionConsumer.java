@@ -96,7 +96,13 @@ public class PixTransactionConsumer {
         try {
             processedCounter.increment();
 
-            BancoCentralResponse response = bancoCentralService.processTransaction(transaction);
+            // O transaction-service publica o evento DEPOIS da liquidação no SPI (status COMPLETED,
+            // correlationId = EndToEndId). Mandar de novo ao Banco Central seria uma segunda pacs.008,
+            // ou seja, PIX em duplicidade. Aqui só roda o pós-liquidação (notificações, saldo, auditoria).
+            BancoCentralResponse response = "COMPLETED".equalsIgnoreCase(transaction.getStatus())
+                    ? new BancoCentralResponse(true, "ACSC",
+                            "Liquidado no SPI (E2E " + transaction.getCorrelationId() + ")")
+                    : bancoCentralService.processTransaction(transaction);
 
             if (response.valid()) {
                 handleSuccess(transaction, response);

@@ -1,0 +1,46 @@
+# =============================================================================
+# DogBank - Override para Podman (usado pelo subir-podman.sh)
+# =============================================================================
+# Coloca em "profiles" os servicos que nao sao necessarios para a demo local:
+#
+#   ollama                 -> nao e usado (o chatbot usa Groq); imagem + modelo
+#                             somam varios GB.
+#   private-action-runner  -> exige enrollment no Datadog e a pasta
+#                             datadog/private-action-runner/config (gitignored);
+#                             sem isso fica em crash-loop.
+#   podman-api-proxy       -> expõe à rede interna só "listar" e "reiniciar"
+#                             containers do Podman, para os workflows do runner.
+#
+# Para subir algum deles mesmo assim:
+#   podman-compose -f docker-compose.full.yml -f docker-compose.podman.yml \
+#     --profile ollama up -d ollama
+# =============================================================================
+services:
+  ollama:
+    profiles: ["ollama"]
+  private-action-runner:
+    profiles: ["action-runner"]
+  # A VM do Podman roda com SELinux Enforcing: sem isto o agente leva "Permission denied" no
+  # /var/run/docker.sock e nao enxerga os containers (sem logs de container, sem autodiscovery).
+  datadog-agent:
+    security_opt:
+      - label=disable
+
+  # Proxy do socket do Podman para o private action runner. Só libera listar containers
+  # e stop/restart/kill (POST=0 bloqueia o resto: criar, apagar, exec...). Não publica porta:
+  # o runner chama http://podman-api-proxy:2375/containers/<nome>/restart pela rede interna.
+  podman-api-proxy:
+    image: docker.io/tecnativa/docker-socket-proxy:latest
+    container_name: podman-api-proxy
+    profiles: ["action-runner"]
+    security_opt:
+      - label=disable
+    environment:
+      CONTAINERS: 1
+      ALLOW_RESTARTS: 1
+      POST: 0
+    volumes:
+      - ${PODMAN_SOCK:-/run/podman/podman.sock}:/var/run/docker.sock:ro
+    networks:
+      - dogbank-network
+    restart: unless-stopped

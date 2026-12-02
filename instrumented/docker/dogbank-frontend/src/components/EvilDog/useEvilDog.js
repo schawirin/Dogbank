@@ -51,8 +51,6 @@ export default function useEvilDog() {
   const [running, setRunning] = useState(null);
   const [lastResult, setLastResult] = useState(null);
   const [blocked, setBlocked] = useState(false);
-  // Espera da propagação do bloqueio (Remote Config) — alimenta o contador na UI.
-  const [aapWait, setAapWait] = useState(null);
   const [pipelineOutcome, setPipelineOutcome] = useState(null);
   const [operationError, setOperationError] = useState(null);
   const [currentRunId, setCurrentRunId] = useState(null);
@@ -134,7 +132,6 @@ export default function useEvilDog() {
     setRunning(null);
     setLastResult(null);
     setBlocked(false);
-    setAapWait(null);
     setPipelineOutcome(null);
     setOperationError(null);
     setCurrentRunId(null);
@@ -201,7 +198,6 @@ export default function useEvilDog() {
       const result = { kind: outcome || (status === 'blocked' ? 'AAP_BLOCKED' : status === 'error' ? 'BACKEND_ERROR' : null), status, message: state.message || state.detail };
       setPipelineOutcome(result);
       setBlocked(result.kind === 'AAP_BLOCKED');
-      setAapWait(null);
     } else if (hydrate && !runId) {
       // Legacy servers returned nodes only. They are useful for painting the
       // canvas, but cannot safely claim that an old run is currently active.
@@ -295,14 +291,6 @@ export default function useEvilDog() {
       // to the transport for continuity, but showing it after a reset makes a
       // brand-new demo look as if it already ran (or already failed).
       if (ev.replay) return;
-      // Espera da Remote Config: vira contador (banner), não entra no feed cru —
-      // uma linha por probe faria a espera real parecer animação simulada.
-      if (ev.type === 'aap_wait') {
-        setAapWait(ev.state === 'waiting'
-          ? { deadlineMs: ev.deadline_ms, graceS: ev.grace_s, sourceIp: ev.source_ip }
-          : null);
-        return;
-      }
       setFeed((prev) => {
         const next = [...prev, ev];
         return next.length > MAX_FEED ? next.slice(next.length - MAX_FEED) : next;
@@ -558,7 +546,7 @@ export default function useEvilDog() {
 
   return {
     connected, feed, nodeStates, nodeArtifacts, cards, target, config, vectors, loot, running, lastResult,
-    sourceIp: target?.source_ip, blocked, aapWait, pipelineOutcome, operationError, currentRunId,
+    sourceIp: target?.source_ip, blocked, pipelineOutcome, operationError, currentRunId,
     escalating, agents, swarmMeta, escalateError, authRequired, authError, authLoading, preparing,
     fireAttack, runPipeline, runPostExploit, changeTarget, refreshStats, refreshLoot, rotateIp,
     escalate, dismissSwarm, loginOperator, dismissOperatorLogin, prepareNewTake,
@@ -567,7 +555,6 @@ export default function useEvilDog() {
       setOperationError(null);
       setPipelineOutcome(null);
       setBlocked(false);
-      setAapWait(null);
     },
   };
 }

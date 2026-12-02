@@ -137,6 +137,7 @@ const PixConfirmPage = () => {
         description: state.description || '',
         password,
         sourceAccountId: state.sourceAccountId ?? user?.accountId ?? localStorage.getItem('accountId'),
+        endToEndId: state.endToEndId,
       });
 
       // ✅ Sucesso - vai para o recibo
@@ -323,6 +324,13 @@ const PixConfirmPage = () => {
                 </p>
                 {state.receiverBank && (
                   <p className="text-sm text-neutral-500">{state.receiverBank}</p>
+                )}
+                {(state.receiverDocument || state.receiverAccount) && (
+                  <p className="text-xs text-neutral-400">
+                    {[state.receiverDocument && `CPF ${state.receiverDocument}`,
+                      state.receiverAgency && `Ag ${state.receiverAgency}`,
+                      state.receiverAccount && `Conta ${state.receiverAccount}`].filter(Boolean).join(' · ')}
+                  </p>
                 )}
               </div>
               <div className="pt-4 border-t border-purple-100">

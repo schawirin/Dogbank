@@ -186,6 +186,8 @@ public class PixBusinessMetrics {
             String remetenteConta,
             String remetenteChavePix
     ) {
+        // Motivo da falha para a resposta RFC 7807 (PixProblemHandler)
+        com.dogbank.transaction.pix.PixErro.registrar(codigoErro, tipoErro, mensagemErro);
         try {
             MDC.put("evento", "pix.transferencia.falha");
             MDC.put("conta_origem_id", contaOrigemId.toString());

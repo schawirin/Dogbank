@@ -1,5 +1,10 @@
 import axios from 'axios';
 
+// No navegador o app é servido pelo próprio gateway, então as rotas /api são relativas.
+// No app iOS (Capacitor) a página vem de capacitor://localhost e precisa do endereço
+// do gateway: REACT_APP_API_BASE_URL=http://localhost (o simulador enxerga o Mac assim).
+export const API_BASE_URL = (process.env.REACT_APP_API_BASE_URL || '').replace(/\/$/, '');
+
 // Instância base do Axios
 const api = axios.create({
   timeout: 10000,
@@ -72,7 +77,7 @@ api.interceptors.response.use(
 
 // Instâncias específicas para cada módulo
 export const authApi = axios.create({
-  baseURL: '/api/auth',
+  baseURL: `${API_BASE_URL}/api/auth`,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -80,7 +85,7 @@ export const authApi = axios.create({
 });
 
 export const accountApi = axios.create({
-  baseURL: '/api/accounts',
+  baseURL: `${API_BASE_URL}/api/accounts`,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -89,7 +94,7 @@ export const accountApi = axios.create({
 
 // CORREÇÃO CRÍTICA: baseURL deve ser '/api/transactions'
 export const transactionApi = axios.create({
-  baseURL: '/api/transactions',
+  baseURL: `${API_BASE_URL}/api/transactions`,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -97,7 +102,7 @@ export const transactionApi = axios.create({
 });
 
 export const integrationApi = axios.create({
-  baseURL: '/api/integration',
+  baseURL: `${API_BASE_URL}/api/integration`,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -105,7 +110,16 @@ export const integrationApi = axios.create({
 });
 
 export const notificationApi = axios.create({
-  baseURL: '/api/notifications',
+  baseURL: `${API_BASE_URL}/api/notifications`,
+  timeout: 10000,
+  headers: {
+    'Content-Type': 'application/json',
+  }
+});
+
+// Consulta de chave Pix: dict-service da fintech, que fala com o DICT do Banco Central
+export const dictApi = axios.create({
+  baseURL: `${API_BASE_URL}/api/dict`,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -113,7 +127,7 @@ export const notificationApi = axios.create({
 });
 
 export const bancoCentralApi = axios.create({
-  baseURL: '/api/bancocentral',
+  baseURL: `${API_BASE_URL}/api/bancocentral`,
   timeout: 15000, // Increased to handle Banco Central delays (timeout simulation uses 5s delay)
   headers: {
     'Content-Type': 'application/json',
@@ -134,7 +148,7 @@ console.log('🔧 Configurações das APIs:', {
 const sharedRequestInterceptor = api.interceptors.request.handlers[0];
 const sharedResponseInterceptor = api.interceptors.response.handlers[0];
 
-[authApi, accountApi, transactionApi, integrationApi, notificationApi, bancoCentralApi].forEach(instance => {
+[authApi, accountApi, transactionApi, integrationApi, notificationApi, bancoCentralApi, dictApi].forEach(instance => {
   instance.interceptors.request.use(
     sharedRequestInterceptor.fulfilled,
     sharedRequestInterceptor.rejected

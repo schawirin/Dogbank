@@ -119,6 +119,12 @@ function OperatorLogin({ evd }) {
         className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-[#0f151d] p-5 shadow-2xl">
         <h2 id="operator-auth-title" className="text-lg font-bold text-slate-100">Autenticar operador do laboratório</h2>
         <p className="mt-2 text-sm text-slate-400">O token cria uma sessão temporária no servidor para operar o console. Ele não é salvo no navegador.</p>
+        {window.location.port !== '8080' && (
+          <p className="mt-2 text-xs text-amber-300">
+            Demo nesta máquina, sem token:{' '}
+            <a className="underline hover:text-amber-200" href={`http://localhost:8080${window.location.pathname}`}>abrir em localhost:8080</a>
+          </p>
+        )}
         <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-slate-500" htmlFor="evildog-operator-token">Token do operador</label>
         <input id="evildog-operator-token" type="password" autoComplete="current-password" autoFocus value={token}
           onChange={(event) => setToken(event.target.value)} disabled={evd.authLoading}

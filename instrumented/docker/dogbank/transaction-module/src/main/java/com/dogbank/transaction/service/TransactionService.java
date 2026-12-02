@@ -7,6 +7,13 @@ import com.dogbank.transaction.model.AccountModel;
 import com.dogbank.transaction.model.UserModel;
 import com.dogbank.transaction.metrics.PixBusinessMetrics;
 import com.dogbank.transaction.event.PixTransactionEvent;
+import com.dogbank.transaction.pix.AntifraudeService;
+import com.dogbank.transaction.pix.DictEntrada;
+import com.dogbank.transaction.pix.DictService;
+import com.dogbank.transaction.pix.LimitesService;
+import com.dogbank.transaction.pix.PixErro;
+import com.dogbank.transaction.pix.ReservaSaldoService;
+import com.dogbank.transaction.pix.Tags;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +60,19 @@ public class TransactionService {
     @Autowired(required = false)
     private EventPublisherService eventPublisherService;
 
+    // Camadas do PSP pagador (fintech) antes de enviar a pacs.008 ao SPI
+    @Autowired
+    private AntifraudeService antifraudeService;
+
+    @Autowired
+    private LimitesService limitesService;
+
+    @Autowired
+    private DictService dictService;
+
+    @Autowired
+    private ReservaSaldoService reservaSaldoService;
+
     @Value("${kafka.enabled:false}")
     private boolean kafkaEnabled;
 
@@ -73,6 +93,16 @@ public class TransactionService {
     
     @Transactional
     public Transaction transferirPix(Long accountOriginId, String pixKeyDestination, BigDecimal amount) {
+        return transferirPix(accountOriginId, pixKeyDestination, amount, null);
+    }
+
+    /**
+     * @param endToEndIdConsulta EndToEndId da consulta ao DICT que o app fez quando o cliente
+     *                           digitou a chave (null = consulta no pagamento)
+     */
+    @Transactional
+    public Transaction transferirPix(Long accountOriginId, String pixKeyDestination, BigDecimal amount,
+                                     String endToEndIdConsulta) {
         ZonedDateTime startedAt = ZonedDateTime.now();
         BigDecimal saldoAntes = null;
         
@@ -203,10 +233,35 @@ public class TransactionService {
             MDC.put("status_transacao", "VALIDANDO_BANCO_CENTRAL");
             
             log.info("PIX iniciado - Transferencia de conta {} para chave {}", accountOriginId, pixKeyDestination);
-            
+
+            // ===== Camadas do PSP pagador: antifraude, limites, DICT, EndToEndId e reserva de saldo =====
+            Tags.put("pix.tipo_iniciacao", "DICT");
+            antifraudeService.avaliarRisco(accountOriginId, amount, bancoDestino);
+            limitesService.verificar(accountOriginId, amount);
+            DictEntrada dict;
+            try {
+                dict = dictService.resolverChave(pixKeyDestination,
+                        userOrigin != null ? userOrigin.getCpf() : null, accountOriginId, endToEndIdConsulta);
+            } catch (DictService.DictException e) {
+                long durationMs = calcularDuracao(startedAt);
+                pixMetrics.registrarPixFalha(accountOriginId, pixKeyDestination, amount,
+                    e.getCodigo(), e.getMessage(), "DICT", durationMs,
+                    remetenteNome, remetenteCpf, remetenteBanco, remetenteConta, remetenteChavePix);
+                MDC.put("evento", "PIX_ERRO");
+                MDC.put("status_transacao", "ERRO_" + e.getCodigo());
+                MDC.put("erro_codigo", e.getCodigo());
+                MDC.put("erro_mensagem", e.getMessage());
+                log.error("Chave Pix não resolvida no DICT - Code: {}, Error: {}", e.getCodigo(), e.getMessage());
+                throw new RuntimeException(e.getMessage());
+            }
+            String endToEndId = dict.getEndToEndId();
+            Tags.put("pix.end_to_end_id", endToEndId);
+            MDC.put("pix_end_to_end_id", endToEndId);
+            reservaSaldoService.reservar(endToEndId, accountOriginId, amount);
+
             // Validação Banco Central com métricas
             long bcStartTime = System.currentTimeMillis();
-            Map<String, Object> validation = validarPixNoBancoCentral(pixKeyDestination, amount);
+            Map<String, Object> validation = validarPixNoBancoCentral(pixKeyDestination, amount, endToEndId, dict);
             long bcDuration = System.currentTimeMillis() - bcStartTime;
             
             boolean bcAprovado = "APPROVED".equals(validation.get("status"));
@@ -216,6 +271,7 @@ public class TransactionService {
             if (!bcAprovado) {
                 String error = (String) validation.get("error");
                 String errorCode = (String) validation.get("errorCode");
+                reservaSaldoService.liberar(endToEndId, errorCode != null ? errorCode : "BC_REJEITADO");
                 long durationMs = calcularDuracao(startedAt);
                 // Timeout do Banco Central/SPI recebe erro_tipo=TIMEOUT (dashboards agrupam por isso)
                 String tipoErro = (errorCode != null && errorCode.toUpperCase().contains("TIMEOUT"))
@@ -238,6 +294,7 @@ public class TransactionService {
             
             // Verifica saldo
             if (origin.getBalance().compareTo(amount) < 0) {
+                reservaSaldoService.liberar(endToEndId, "SALDO_INSUFICIENTE");
                 long durationMs = calcularDuracao(startedAt);
                 pixMetrics.registrarSaldoInsuficiente(accountOriginId, origin.getBalance(), amount);
                 pixMetrics.registrarPixFalha(accountOriginId, pixKeyDestination, amount, 
@@ -276,6 +333,7 @@ public class TransactionService {
             tx.setDescription("PIX para " + userDest.getNome());
             
             Transaction saved = transactionRepository.save(tx);
+            reservaSaldoService.confirmar(endToEndId);
 
             long durationMs = calcularDuracao(startedAt);
 
@@ -357,7 +415,7 @@ public class TransactionService {
                     .createdAt(java.time.LocalDateTime.now())
                     .status("COMPLETED")
                     .retryCount(0)
-                    .correlationId(UUID.randomUUID().toString())
+                    .correlationId(endToEndId)
                     .sourceUserName(remetenteNome)
                     .sourceUserEmail(userOrigin != null && userOrigin.getEmail() != null ? userOrigin.getEmail() : "")
                     .destinationUserName(userDest.getNome())
@@ -643,30 +701,78 @@ public class TransactionService {
     }
     
     @SuppressWarnings("unchecked")
-    private Map<String, Object> validarPixNoBancoCentral(String pixKey, BigDecimal amount) {
+    /** Campos da resposta do SPI (txSts, rsnCd, orgtr, resourceId...) no span e no erro da requisição. */
+    private void registrarRespostaSpi(Map<?, ?> pix) {
+        PixErro.spi(pix);
+        pix.forEach((k, v) -> {
+            if (v != null) {
+                Tags.put("pix." + k, String.valueOf(v));
+                MDC.put("pix_" + k, String.valueOf(v));
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> lerJson(String corpo) {
+        try {
+            if (corpo == null || corpo.isBlank()) {
+                return Map.of();
+            }
+            return new com.fasterxml.jackson.databind.ObjectMapper().readValue(corpo, Map.class);
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private Map<String, Object> validarPixNoBancoCentral(String pixKey, BigDecimal amount,
+                                                         String endToEndId, DictEntrada dict) {
         try {
             String url = bancoCentralUrl + "/pix/validate";
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            
+
             Map<String, Object> body = new HashMap<>();
             body.put("pixKey", pixKey);
             body.put("amount", amount);
+            body.put("endToEndId", endToEndId);
+            if (dict != null) {
+                body.put("ispbRecebedor", dict.getIspb());
+                body.put("participanteRecebedor", dict.getParticipante());
+            }
             
             HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
             ResponseEntity<Map> response = restTemplate.postForEntity(url, request, Map.class);
-            
+            if (response.getBody() != null && response.getBody().get("pix") instanceof Map) {
+                registrarRespostaSpi((Map<?, ?>) response.getBody().get("pix"));
+            }
+
             return response.getBody() != null ? response.getBody() : Map.of("status", "APPROVED");
         } catch (HttpClientErrorException | HttpServerErrorException e) {
             String body = e.getResponseBodyAsString();
             log.error("Erro HTTP do Banco Central: {} - {}", e.getStatusCode(), body);
+            Map<String, Object> erroBc = lerJson(body);
+            if (erroBc.get("pix") instanceof Map) {
+                registrarRespostaSpi((Map<?, ?>) erroBc.get("pix"));
+            }
+            if (erroBc.get("errorCode") != null) {
+                Tags.put("pix.codigo_conector", String.valueOf(erroBc.get("errorCode")));
+                PixErro.conector(String.valueOf(erroBc.get("errorCode")));
+            }
+            String mensagemBc = erroBc.get("error") != null ? String.valueOf(erroBc.get("error")) : null;
             boolean isTimeout = e.getStatusCode().value() == 408
                     || (body != null && body.toUpperCase().contains("TIMEOUT"));
+            if (isTimeout) {
+                return Map.of(
+                    "status", "REJECTED",
+                    "error", "O Banco Central não respondeu a tempo (timeout). Confira o extrato antes de tentar de novo.",
+                    "errorCode", "BANCO_CENTRAL_TIMEOUT"
+                );
+            }
             return Map.of(
                 "status", "REJECTED",
-                "error", isTimeout ? "Timeout na comunicação com o Banco Central (SPI)"
-                                   : "Erro de comunicação com Banco Central",
-                "errorCode", isTimeout ? "BANCO_CENTRAL_TIMEOUT" : "BC_HTTP_ERROR"
+                "error", mensagemBc != null ? mensagemBc : "Erro de comunicação com Banco Central",
+                // erro_codigo continua BC_HTTP_ERROR (dashboards); o código do conector vai em "spi"
+                "errorCode", "BC_HTTP_ERROR"
             );
         } catch (ResourceAccessException e) {
             // Connect/read timeout na chamada ao Banco Central = timeout do SPI

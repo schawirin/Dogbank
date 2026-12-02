@@ -134,8 +134,8 @@ open http://localhost
 
 1. Login with CPF `66666666666` and password `123456`
 2. Click on "PIX" in the sidebar
-3. Enter PIX key: `pedro.silva@dogbank.com`
-4. Enter amount: `100`
+3. Enter PIX key: `pedro.silva@dogbank.com` (the app looks the key up in the DICT and shows the recipient)
+4. Enter amount: `50` (avoid the trigger amounts listed in [PIX triggers](#gatilhos-da-demo))
 5. Confirm with password `123456`
 6. ✅ Transaction should complete successfully
 
@@ -144,7 +144,7 @@ open http://localhost
 1. Login with any user
 2. Go to PIX transfer
 3. Enter an invalid PIX key: `invalid@email.com`
-4. ❌ **Error**: "Chave PIX não encontrada no sistema"
+4. ❌ **Error**: "Chave Pix não encontrada. Confira a chave e tente de novo." (DICT returns `NotFound`)
 
 ### 3. ❌ Expected Error: Insufficient Balance
 
@@ -169,6 +169,105 @@ open http://localhost
 1. Login with any user
 2. Transfer exactly R$ 1,000.00 to any valid PIX key
 3. 🚫 **Error**: "Limite de transação excedido"
+
+---
+
+## 🏦 PIX no DogBank: a fintech e o Banco Central
+
+O DogBank faz o papel de uma **fintech (PSP pagador)** que se comunica com o **Banco Central**. O SPI e o DICT são mocks, e funcionam como **caixas-pretas**: a fintech só enxerga as chamadas e as respostas deles, como em produção. As mensagens e os erros seguem a documentação oficial do Banco Central ([fontes](#fontes-oficiais-do-banco-central)).
+
+### O caminho de um PIX
+
+```
+1. Consulta da chave (quando o cliente digita a chave)
+   App ─▶ dict-service (fintech) ─▶ dict.bacen.gov.br (mock)   GET /api/dict/v2/entries/{chave}
+          gera o EndToEndId          cabeçalhos PI-RequestingParticipant, PI-PayerId, PI-EndToEndId
+          guarda a consulta no Redis  ◀─ titular, banco (ISPB), agência, conta   ou   404 problem+xml NotFound
+
+2. Pagamento (quando o cliente confirma)
+   App ─▶ transaction-service ─ senha, antifraude, limites, consulta do DICT (pelo EndToEndId), reserva de saldo
+            └─▶ bancocentral-service (conector ICOM)
+                  POST /api/v1/in/99900001/msgs   pacs.008 em XML (AppHdr + assinatura), Content-Encoding: gzip
+                  ◀─ 201 Created + PI-ResourceId  (ou 4xx/5xx em application/problem+xml)
+                  espera a pacs.002 por até 4 s
+                  ◀─ pacs.002 em XML (gzip): ACSC (liquidado) ou RJCT (recusado, com código e quem recusou)
+            └─▶ saldo, comprovante, eventos (Kafka/RabbitMQ) ─▶ pix-worker, notificações, auditoria, fraude pós-transação
+
+3. Se a pacs.002 chegar depois dos 4 s
+   SPI ─▶ bancocentral-service /icom/out (outro trace) ─ ACSC depois do timeout = DIVERGÊNCIA (o cliente viu erro e o dinheiro saiu)
+```
+
+Correlação: o mesmo **`pix.end_to_end_id`** aparece na consulta ao DICT, no pagamento e na pacs.002 tardia. No Datadog, busque `@pix.end_to_end_id:<id>` para ver os três momentos.
+
+| Serviço | Papel |
+|---|---|
+| `dict-service` | Conector da fintech com o DICT: gera o EndToEndId, consulta a chave e guarda a consulta |
+| `transaction-service` | Orquestra o PIX na fintech e devolve erros em RFC 7807 (`application/problem+json`) |
+| `bancocentral-service` | Conector da fintech com o SPI (ICOM): pacs.008, gzip, `PI-ResourceId`, pacs.002 e divergência |
+| `pix-worker` | Pós-liquidação (notificações, saldo, auditoria). Não chama o SPI |
+| `dict-mock` → `dict.bacen.gov.br` | DICT simulado: lê a view `dict_entries` (`init-db/06-dict-entries.sql`) |
+| `spi-mock-service` → `spi.bacen.gov.br` | SPI simulado: entrada ICOM, liquidação e entrega da pacs.002 |
+| `psp-recebedor-mock` | PSP recebedor simulado (WolfBank, BearBank...) |
+
+`./tail-spans.sh opaco` (padrão) deixa os mocks sem trace próprio, como em produção. `./tail-spans.sh transparente` os coloca dentro do trace da fintech ("visão de laboratório"). `./tail-spans.sh status` mostra o modo atual.
+
+### Gatilhos da demo
+
+| Valor / chave | O que acontece | Resposta ao app |
+|---|---|---|
+| Qualquer outro valor | 201 + `PI-ResourceId` e pacs.002 `ACSC` | 200, comprovante |
+| R$ 100,00 / R$ 101,01 | O recebedor não responde. O conector desiste em 4 s e a pacs.002 `RJCT` chega depois | 504 `IndisponibilidadePorTempoEsgotado` |
+| **R$ 150,00** | O recebedor demora 6 s. O conector desiste em 4 s e a pacs.002 `ACSC` chega depois: **divergência** | 504 (e o dinheiro saiu) |
+| R$ 666,66 / R$ 606,66 | O SPI responde 500 `problem+xml` na entrada | 502 `FalhaNoSpi` |
+| R$ 4,15 | O conector manda `Content-Encoding: deflate` e o SPI responde 415 (só gzip é aceito) | 502 `FalhaNoSpi` |
+| R$ 1.000,00 | Limite da fintech (não chega ao SPI) | 422 `LimiteExcedido` |
+| Acima de R$ 100.000 | pacs.002 `RJCT` do SPI (motivo AM02) | 422 `LimiteExcedido` |
+| Chave inexistente | DICT `404 NotFound` | 404 `ChaveNaoEncontrada` |
+
+Os códigos de motivo (AM02, AB03, AC03) seguem o ISO 20022 e ainda precisam ser confirmados na planilha de domínios do Catálogo de Mensagens do SPI.
+
+### Fontes oficiais do Banco Central
+
+| Documento | O que usamos |
+|---|---|
+| [Manual das Interfaces de Comunicação, versão 1.12](https://www.bcb.gov.br/content/estabilidadefinanceira/cedsfn/Manual%20das%20Interfaces%20de%20Comunica%C3%A7%C3%A3o-1.12.pdf) (IN BCB nº 695/2025) | Entrada `POST /api/v1/in/{ispb}/msgs` (201 + `PI-ResourceId`), saída `GET /api/v1/out/{ispb}/stream` (`PI-Pull-Next`), erros RFC 7807 em `application/problem+xml`, tabela de códigos HTTP, regras de 4xx e 5xx, gzip (2.1.5), limite de tráfego (429 + `Retry-After`), DICT em XML |
+| [Catálogo de Serviços do SFN, Volume VI (Pagamentos Instantâneos), versão 5.12](https://bcb.gov.br/content/estabilidadefinanceira/cedsfn/Catalogos/Catalogo_de_Servicos_do_SFN_Volume_VI_Versao_512.pdf) | Ciclo pacs.008 / pacs.002, admi.002 para erros não terminativos, canal das mensagens, idempotência, horários em UTC |
+| [API do DICT, especificação OpenAPI](https://github.com/bacen/pix-dict-api/blob/master/openapi/openapi.yaml) e [respostas de erro](https://github.com/bacen/pix-dict-api/blob/master/openapi/responses.yaml) | Consulta de chave (`getEntry`), cabeçalhos `PI-RequestingParticipant` / `PI-PayerId` / `PI-EndToEndId`, erros `NotFound`, `Forbidden`, `RateLimited` e `ServiceUnavailable` |
+| [API Pix (OpenAPI)](https://bacen.github.io/pix-api/) | Padrão de erros RFC 7807 com `type` `https://pix.bcb.gov.br/api/v2/error/<TipoErro>`, que inspirou os erros da API do DogBank |
+| Manual de Padrões para Iniciação do Pix, versão 2.10.0 | EndToEndId, responsabilidades do PSP, retentativa no Pix Automático |
+| [Resolução BCB nº 147/2021](https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Resolu%C3%A7%C3%A3o%20BCB&numero=147), art. 39-B | Bloqueio cautelar por suspeita de fraude |
+| [Manual de Segurança do SFN, Volume II: Segurança do Pix, versão 6.00](https://www.bcb.gov.br/content/estabilidadefinanceira/cedsfn/Manual%20de%20Seguran%C3%A7a%20do%20SFN%20-%20Vol.II%20-%20v6_00.pdf) | Guarda do `PI-ResourceId` |
+| [Página de regulamentação e manuais do Pix](https://www.bcb.gov.br/estabilidadefinanceira/pix) | Ponto de partida para as versões vigentes |
+
+Outras referências, não oficiais: [Hipsters Ponto Tech #247, Arquitetura do Pix e Banco Central](https://www.hipsters.tech/arquitetura-do-pix-e-banco-central-hipsters-ponto-tech-247/), com engenheiros do Banco Central.
+
+### Glossário
+
+| Termo | O que é |
+|---|---|
+| **Pix** | Arranjo de pagamentos instantâneos do Banco Central, que funciona 24x7 |
+| **PSP** | Prestador de Serviços de Pagamento: banco, fintech ou instituição de pagamento que oferece o Pix ao cliente. **PSP pagador** é o de quem paga (o DogBank); **PSP recebedor** é o de quem recebe |
+| **SPI** | Sistema de Pagamentos Instantâneos, do Banco Central. Recebe a ordem do PSP pagador, fala com o PSP recebedor e liquida nas contas PI |
+| **DICT** | Diretório de Identificadores de Contas Transacionais. Base do Banco Central que liga uma **chave Pix** (e-mail, CPF, telefone ou aleatória) aos dados da conta |
+| **ICOM** | Interface de Comunicação: a API HTTP do SPI, por onde os PSPs mandam e recebem as mensagens |
+| **RSFN** | Rede do Sistema Financeiro Nacional, separada da internet, por onde o ICOM e o DICT trafegam |
+| **ISPB** | Código de 8 dígitos que identifica cada instituição. O Banco Central é `00038166`; o DogBank usa `99900001` (fictício) |
+| **Conta PI** | Conta de Pagamentos Instantâneos do PSP no Banco Central, de onde sai e para onde vai o dinheiro na liquidação |
+| **Chave Pix** | Apelido da conta (e-mail, CPF/CNPJ, telefone ou chave aleatória/EVP) registrado no DICT |
+| **EndToEndId** | Identificador único do PIX, gerado pelo PSP pagador: `E` + ISPB + data e hora (UTC) + 11 caracteres. Liga a consulta, a ordem e o retorno |
+| **ISO 20022** | Padrão internacional de mensagens financeiras em XML usado pelo SPI |
+| **pacs.008** | Mensagem da ordem de pagamento (do pagador para o SPI e do SPI para o recebedor) |
+| **pacs.002** | Mensagem de status. `TxSts` diz o resultado: `ACSC` (liquidado, para o pagador), `ACSP` (aceito pelo recebedor), `ACCC` (crédito concluído, para o recebedor) ou `RJCT` (recusado, com o código de motivo e quem recusou em `Orgtr`) |
+| **pacs.004** | Mensagem de devolução |
+| **admi.002** | Aviso de erro de comunicação (XML inválido, assinatura com erro). **Não** é recusa do pagamento |
+| **AppHdr / BAH** | Business Application Header: cabeçalho da mensagem ISO 20022, com remetente, destinatário, identificador (`BizMsgIdr`) e assinatura |
+| **PI-ResourceId** | Protocolo de gravação da mensagem no SPI, devolvido no 201. É a prova de que a ordem foi recebida |
+| **PI-Pull-Next** | Cabeçalho com o próximo endereço de leitura das mensagens de saída do SPI |
+| **RFC 7807** | Padrão de erros HTTP "Problem Details" (`type`, `title`, `status`, `detail`), em `application/problem+xml` (SPI e DICT) ou `+json` |
+| **gzip** | Compactação obrigatória de aceitar no ICOM, enviada com `Content-Encoding: gzip` |
+| **ITP** | Iniciador de Transação de Pagamento: quem inicia o Pix em nome do cliente (Open Finance) |
+| **Bloqueio cautelar** | Retenção dos recursos pelo PSP recebedor por até 72 h em caso de suspeita de fraude |
+| **Divergência** | No DogBank: o app mostrou erro (timeout), mas o SPI liquidou depois. Exige conciliação |
 
 ---
 

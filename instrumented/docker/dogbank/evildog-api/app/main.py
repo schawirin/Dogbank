@@ -1356,42 +1356,27 @@ def _await_aap_enforcement(source_ip: str, grace_s: float = BLOCK_SYNC_GRACE_S,
     para SQLi/ATO esconderia uma ação do Datadog que não chegou ao tracer.
     """
     deadline = time.monotonic() + max(0.0, grace_s)
-    # Um único evento com o prazo real: a UI roda um contador no cliente a partir
-    # daqui, em vez de uma linha de feed por probe (que fazia a espera real da
-    # Remote Configuration parecer uma animação simulada). A lógica e a janela
-    # (grace_s) não mudam — só ficam visíveis.
-    bus.publish({"type": "aap_wait", "state": "waiting", "node": "RECON",
-                 "source_ip": source_ip, "grace_s": grace_s,
-                 "deadline_ms": int((time.time() + max(0.0, grace_s)) * 1000),
-                 "level": "info",
-                 "message": f"[AAP] aguardando propagação do bloqueio (Remote Config) para o IP {source_ip}"})
     attempts = 0
-    try:
-        while True:
-            attempts += 1
-            _pipe_request(
-                "GET",
-                _svc("/api/transactions/validate-pix-key") + "?pixKey=enforcement-probe",
-                xff=source_ip,
-                timeout=8,
+    while True:
+        attempts += 1
+        _pipe_request(
+            "GET",
+            _svc("/api/transactions/validate-pix-key") + "?pixKey=enforcement-probe",
+            xff=source_ip,
+            timeout=8,
+        )
+        if time.monotonic() >= deadline:
+            raise AapEnforcementTimeoutError(
+                f"o endpoint continuou respondendo HTTP 200 para o IP {source_ip} "
+                f"após {grace_s:g}s; o bloqueio solicitado no Datadog não chegou ao tracer "
+                "ou já expirou"
             )
-            if time.monotonic() >= deadline:
-                raise AapEnforcementTimeoutError(
-                    f"o endpoint continuou respondendo HTTP 200 para o IP {source_ip} "
-                    f"após {grace_s:g}s; o bloqueio solicitado no Datadog não chegou ao tracer "
-                    "ou já expirou"
-                )
-            # Keep retry details in backend diagnostics. Repeating one line per
-            # probe in the presenter feed made a real Remote Configuration wait
-            # look like a mocked animation.
-            if attempts == 1 or attempts % 20 == 0:
-                logger.info("[AAP] enforcement pending ip=%s attempt=%d", source_ip, attempts)
-            time.sleep(max(0.05, poll_s))
-    finally:
-        # Encerra o contador na UI tanto no bloqueio detectado (BlockedError sobe
-        # por aqui) quanto no timeout. Sem mensagem: não polui o feed.
-        bus.publish({"type": "aap_wait", "state": "cleared", "node": "RECON",
-                     "source_ip": source_ip, "level": "info"})
+        # Keep retry details in backend diagnostics. Repeating one line per
+        # probe in the presenter feed made a real Remote Configuration wait
+        # look like a mocked animation.
+        if attempts == 1 or attempts % 20 == 0:
+            logger.info("[AAP] enforcement pending ip=%s attempt=%d", source_ip, attempts)
+        time.sleep(max(0.05, poll_s))
 
 
 def _run_tool(cmd: list, node: str, label: str, timeout: int = 20, max_lines: int = 8) -> tuple:
@@ -2252,8 +2237,16 @@ def _prune_control_sessions() -> None:
             _CONTROL_SESSIONS.pop(session_id, None)
 
 
+LOCAL_CONTROL_HEADER = "x-evildog-control-token"
+
+
 def _control_session_valid(request: Request) -> bool:
     if ALLOW_UNAUTHENTICATED:
+        return True
+    # Porta local do nginx (127.0.0.1:8080): o proprio nginx injeta o token do operador, entao o
+    # console abre sem pedir senha. Nas portas 80/443 o nginx remove este header do cliente.
+    header_token = request.headers.get(LOCAL_CONTROL_HEADER)
+    if header_token and CONTROL_TOKEN and hmac.compare_digest(header_token, CONTROL_TOKEN):
         return True
     session_id = request.cookies.get(CONTROL_COOKIE)
     if not session_id:

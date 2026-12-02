@@ -128,7 +128,7 @@ const PixReceiptPage = () => {
   const senderCpf = user?.cpf || localStorage.getItem('cpf') || '';
 
   return (
-    <div className="max-w-2xl mx-auto relative animate-slide-up">
+    <div className="max-w-xl mx-auto relative animate-slide-up">
       <div className="print:hidden">
         <PixStepIndicator current={3} />
       </div>
@@ -159,8 +159,8 @@ const PixReceiptPage = () => {
       )}
 
       {/* Success Header - PIX Concluído com Cachorrinho Estilo Datadog */}
-      <div className="mb-6 print:hidden">
-        <div className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl p-6 text-white shadow-lg shadow-green-500/30 relative overflow-hidden">
+      <div className="mb-3 print:hidden">
+        <div className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl p-4 text-white shadow-lg shadow-green-500/30 relative overflow-hidden">
           {/* Background decoration */}
           <div className="absolute inset-0 overflow-hidden">
             <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl"></div>
@@ -237,7 +237,7 @@ const PixReceiptPage = () => {
         className="bg-white rounded-2xl shadow-xl overflow-hidden print:shadow-none border border-slate-100"
       >
         {/* Header com Logo */}
-        <div className="bg-gradient-to-r from-purple-600 to-violet-600 px-8 py-6">
+        <div className="bg-gradient-to-r from-purple-600 to-violet-600 px-6 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
@@ -255,9 +255,9 @@ const PixReceiptPage = () => {
         </div>
 
         {/* Conteúdo do Comprovante */}
-        <div className="px-8 py-6">
+        <div className="px-5 py-4 md:px-6">
           {/* Título e Data */}
-          <div className="border-b border-slate-100 pb-4 mb-6">
+          <div className="border-b border-slate-100 pb-3 mb-3">
             <h1 className="text-xl font-bold text-slate-900 mb-1">
               Comprovante de Transferência
             </h1>
@@ -267,21 +267,22 @@ const PixReceiptPage = () => {
           </div>
 
           {/* Valor - Destacado */}
-          <div className="mb-6 p-4 bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl border border-green-100">
+          <div className="mb-3 p-3 bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl border border-green-100">
             <p className="text-sm text-green-700 mb-1 font-medium">Valor da transferência</p>
-            <p className="text-4xl font-bold text-green-600">
+            <p className="text-3xl font-bold text-green-600">
               {formatCurrency(Number(d.amount))}
             </p>
           </div>
 
+          <div className="grid grid-cols-1 gap-2 mb-3">
           {/* CONTA ORIGEM */}
-          <div className="mb-6">
-            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+          <div className="rounded-xl border border-slate-100 p-3">
+            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-2">
               <div className="w-1 h-4 bg-purple-500 rounded-full"></div>
               Conta Origem
             </h2>
             
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-2 gap-3 mb-2">
               <div>
                 <p className="text-xs text-slate-400 mb-1">De</p>
                 <p className="text-sm font-semibold text-slate-900">{senderName}</p>
@@ -292,7 +293,7 @@ const PixReceiptPage = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 p-3 bg-slate-50 rounded-lg">
+            <div className="grid grid-cols-3 gap-2 p-2 bg-slate-50 rounded-lg">
               <div>
                 <p className="text-xs text-slate-400 mb-1">Banco</p>
                 <p className="text-sm font-medium text-slate-700">999 - DogBank S.A.</p>
@@ -308,23 +309,14 @@ const PixReceiptPage = () => {
             </div>
           </div>
 
-          {/* Arrow indicator */}
-          <div className="flex justify-center my-4">
-            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
-              <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-              </svg>
-            </div>
-          </div>
-
           {/* CONTA DESTINO */}
-          <div className="mb-6">
-            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+          <div className="rounded-xl border border-slate-100 p-3">
+            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-2">
               <div className="w-1 h-4 bg-green-500 rounded-full"></div>
               Conta Destino
             </h2>
             
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-2 gap-3 mb-2">
               <div>
                 <p className="text-xs text-slate-400 mb-1">Para</p>
                 <p className="text-sm font-semibold text-slate-900">
@@ -339,7 +331,7 @@ const PixReceiptPage = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 p-3 bg-slate-50 rounded-lg">
+            <div className="grid grid-cols-3 gap-2 p-2 bg-slate-50 rounded-lg">
               <div>
                 <p className="text-xs text-slate-400 mb-1">Banco</p>
                 <p className="text-sm font-medium text-slate-700">
@@ -357,18 +349,20 @@ const PixReceiptPage = () => {
             </div>
           </div>
 
+          </div>
+
           {/* Linha divisória */}
-          <div className="border-t border-slate-100 my-6"></div>
+          <div className="border-t border-slate-100 my-3"></div>
 
           {/* INFORMAÇÕES DA TRANSFERÊNCIA */}
-          <div className="mb-6">
+          <div className="mb-3">
             <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 flex items-center gap-2">
               <div className="w-1 h-4 bg-slate-400 rounded-full"></div>
               Informações da Transferência
             </h2>
             
-            <div className="space-y-3">
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
+            <div className="space-y-0.5">
+              <div className="flex justify-between items-center py-1.5 border-b border-slate-50">
                 <span className="text-sm text-slate-500">Tipo</span>
                 <span className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                   <svg className="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -378,21 +372,21 @@ const PixReceiptPage = () => {
                 </span>
               </div>
               
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
+              <div className="flex justify-between items-center py-1.5 border-b border-slate-50">
                 <span className="text-sm text-slate-500">Chave PIX</span>
                 <span className="text-sm font-medium text-slate-700 break-all text-right max-w-[60%]">
                   {d.pixKeyDestination}
                 </span>
               </div>
               
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
+              <div className="flex justify-between items-center py-1.5 border-b border-slate-50">
                 <span className="text-sm text-slate-500">Código de Autenticação</span>
                 <span className="text-sm font-mono font-semibold text-purple-600 bg-purple-50 px-2 py-1 rounded">
                   {d.authCode}
                 </span>
               </div>
 
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
+              <div className="flex justify-between items-center py-1.5 border-b border-slate-50">
                 <span className="text-sm text-slate-500">ID da Transação</span>
                 <span className="text-sm font-mono font-medium text-slate-700">
                   {d.transactionId}
@@ -409,7 +403,7 @@ const PixReceiptPage = () => {
           </div>
 
           {/* Rodapé do comprovante */}
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
             <div className="text-sm text-slate-500">
               <p className="font-semibold text-slate-700">DogBank S.A.</p>
               <p className="text-xs">CNPJ: 00.000.000/0001-00</p>
@@ -423,17 +417,17 @@ const PixReceiptPage = () => {
       </div>
 
       {/* Ações (não aparecem na impressão) */}
-      <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-3 print:hidden">
+      <div className="mt-3 sticky bottom-2 z-10 grid grid-cols-1 sm:grid-cols-3 gap-2 p-2 rounded-2xl bg-white/90 backdrop-blur border border-slate-200/70 print:hidden">
         <Button 
           onClick={() => navigate('/dashboard/pix')}
-          className="py-4 text-base font-semibold rounded-xl bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-700 hover:to-violet-700 shadow-lg shadow-purple-500/20"
+          className="py-3 text-base font-semibold rounded-xl"
         >
           Fazer outro PIX
         </Button>
         <Button 
           variant="secondary" 
           onClick={handleShare}
-          className="py-4 text-base font-medium rounded-xl flex items-center justify-center gap-2 border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+          className="py-3 text-base font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-200 hover:border-slate-300 hover:bg-slate-50"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z" />
@@ -443,7 +437,7 @@ const PixReceiptPage = () => {
         <Button 
           variant="secondary" 
           onClick={handlePrint}
-          className="py-4 text-base font-medium rounded-xl flex items-center justify-center gap-2 border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+          className="py-3 text-base font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-200 hover:border-slate-300 hover:bg-slate-50"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -453,7 +447,7 @@ const PixReceiptPage = () => {
       </div>
 
       {/* Botão voltar */}
-      <div className="mt-6 text-center print:hidden">
+      <div className="mt-3 text-center print:hidden">
         <button 
           onClick={() => navigate('/dashboard')}
           className="text-slate-500 hover:text-slate-700 flex items-center gap-2 transition-colors mx-auto"

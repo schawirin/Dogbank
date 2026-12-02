@@ -31,6 +31,27 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+
+        <!-- API do OpenTelemetry para atributos de negócio nos spans (pix.end_to_end_id etc.).
+             Com o agente OTel é nativa; com o agente Datadog exige DD_TRACE_OTEL_ENABLED=true.
+             Sem agente, vira no-op. -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+            <version>1.38.0</version>
+        </dependency>
+
+        <!-- Papel DICT: lê a "base do Banco Central" (view dict_entries no Postgres da demo).
+             Só spring-jdbc, sem o starter: o DataSource é criado à mão quando DICT_DB_URL existe,
+             então os outros papéis (SPI, PSP recebedor) sobem sem banco. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
     </dependencies>
     
     <build>

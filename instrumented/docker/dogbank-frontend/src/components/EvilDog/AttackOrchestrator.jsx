@@ -205,43 +205,6 @@ function OutcomeNotice({ outcome, error, onDismiss }) {
   );
 }
 
-// Contador honesto da propagação do bloqueio (Remote Configuration do Datadog).
-// O prazo (deadlineMs) e a janela (graceS) vêm do backend; aqui só mostramos a
-// contagem no cliente — nenhuma lógica nem o tempo de espera são alterados.
-function AapWaitBanner({ wait }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, []);
-  const remainingMs = Math.max(0, (wait.deadlineMs || 0) - now);
-  const remaining = Math.ceil(remainingMs / 1000);
-  const total = Math.max(1, Math.round(wait.graceS || 90));
-  const elapsedPct = Math.min(100, Math.max(0, (1 - remainingMs / (total * 1000)) * 100));
-  return (
-    <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 evd-feed-enter" role="status" aria-live="polite">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3">
-          <Activity className="w-5 h-5 text-amber-400 animate-pulse" />
-          <div>
-            <p className="font-bold text-amber-200 text-sm">Aguardando propagação do bloqueio</p>
-            <p className="text-xs text-amber-200/70">
-              Remote Configuration do Datadog chegando ao tracer{wait.sourceIp ? ` · IP ${wait.sourceIp}` : ''}
-            </p>
-          </div>
-        </div>
-        <span className="font-mono font-bold text-2xl text-amber-200 tabular-nums">{remaining}s</span>
-      </div>
-      <div className="mt-3 h-1.5 rounded-full bg-amber-500/20 overflow-hidden">
-        <div className="h-full bg-amber-400 transition-all duration-300 ease-linear" style={{ width: `${elapsedPct}%` }} />
-      </div>
-      <p className="mt-2 text-[11px] text-amber-200/60">
-        A verificação é real: a pipeline segue assim que o 403 da AAP chegar, ou falha fechada ao fim da janela.
-      </p>
-    </div>
-  );
-}
-
 function EscalationBanner({ evd }) {
   const { t } = useT();
   const [swarmSize, setSwarmSize] = useState(5);
@@ -352,7 +315,6 @@ export default function AttackOrchestrator({ evd }) {
       <OutcomeNotice outcome={pipelineOutcome} error={operationError} onDismiss={evd.clearOutcome} />
 
       {/* escalation: on AAP block, offer change-IP / escalate to N simultaneous IPs */}
-      {evd.aapWait && !hasSwarm && <AapWaitBanner wait={evd.aapWait} />}
       {blocked && !hasSwarm && <EscalationBanner evd={evd} />}
       {/* Antes o painel era gated em `escalating`, que virava false ao rodar o pipeline de
           novo -- o enxame sumia da tela levando o relatório. Agora ele fica enquanto

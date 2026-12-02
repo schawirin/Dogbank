@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageCircle, X, Send, Bot, User, Eye, Globe, Link2, ChevronDown, Maximize2, Minimize2, ArrowLeft } from 'lucide-react';
 import './Chatbot.css';
+import { API_BASE_URL } from '../../services/api';
 
 const Chatbot = ({ accountId }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -44,7 +45,7 @@ const Chatbot = ({ accountId }) => {
       // Get accountId from props or localStorage
       const currentAccountId = accountId || parseInt(localStorage.getItem('accountId')) || 1;
 
-      const response = await fetch('/api/chatbot/chat', {
+      const response = await fetch(`${API_BASE_URL}/api/chatbot/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -15,16 +15,37 @@ const PawIcon = ({ className = '' }) => (
   </svg>
 );
 
+const SantaHat = ({ className = '', style }) => (
+  <svg
+    viewBox="0 0 32 32"
+    aria-hidden="true"
+    focusable="false"
+    className={className}
+    style={style}
+  >
+    <path d="M6 22C6 12 13 5 22 6c4 .5 6 3 6 6-3-2-6-2-8 1-1 3 2 6 6 9z" fill="#ef4444" />
+    <rect x="3" y="21" width="26" height="6" rx="3" fill="#ffffff" stroke="#e5e7eb" strokeWidth="0.6" />
+    <circle cx="28" cy="11" r="3.6" fill="#ffffff" stroke="#e5e7eb" strokeWidth="0.6" />
+  </svg>
+);
+
 const Logo = ({
   className = '',
   textClassName = 'text-[22px]',
   iconClassName = 'w-6 h-6',
   showText = true,
+  santaHat = true,
 }) => (
   <div className={`inline-flex items-center gap-1.5 text-purple-600 ${className}`}>
     {showText && (
       <span className={`${textClassName} font-extrabold tracking-normal leading-none`}>
-        DogBank
+        <span className="relative inline-block">
+          D
+          {santaHat && (
+            <SantaHat className="absolute pointer-events-none" style={{ width: '0.95em', left: '-0.2em', top: '-0.66em', transform: 'rotate(-10deg)' }} />
+          )}
+        </span>
+        ogBank
       </span>
     )}
     <PawIcon className={`${iconClassName} fill-current -mt-1`} />

@@ -1,5 +1,5 @@
 // src/services/pixService.js
-import { transactionApi, bancoCentralApi, authApi } from './api';
+import { transactionApi, bancoCentralApi, dictApi } from './api';
 import authService from './authService';
 
 /**
@@ -7,45 +7,47 @@ import authService from './authService';
  */
 const pixService = {
   /**
-   * Valida chave PIX - apenas verifica se existe no sistema (auth-service)
-   * NÃO chama o Banco Central aqui - isso é feito na execução do PIX
+   * Consulta a chave Pix no DICT (pelo dict-service da fintech) assim que o cliente digita.
+   * Devolve os dados do recebedor para a tela de confirmação e o EndToEndId da consulta,
+   * que vai junto no pagamento.
    * @param {string} pixKey
-   * @returns {Promise<{valid: boolean, user?: object, error?: string}>}
+   * @returns {Promise<{valid: boolean, user?: object, endToEndId?: string, error?: string}>}
    */
   async validatePixKey(pixKey) {
     try {
-      console.log('🔍 Validando chave PIX no sistema local:', pixKey);
-      
-      // Apenas verifica se a chave existe no auth-service (banco de dados local)
-      const authResponse = await authApi.get(`/validate-pix?chavePix=${encodeURIComponent(pixKey)}`);
-      console.log('🔍 Resposta do auth-service:', authResponse.data);
-      
-      if (!authResponse.data.valid) {
-        console.warn('⚠️ Chave PIX não encontrada no sistema');
-        return {
-          valid: false,
-          error: 'Chave PIX não encontrada no sistema. Verifique se a chave está correta.'
-        };
-      }
-      
-      // Retorna os dados do usuário
-      const userData = authResponse.data.user;
-      console.log('✅ Usuário encontrado:', userData);
-      
+      const { data } = await dictApi.post('/consultas', {
+        chave: pixKey,
+        cpfPagador: authService.getCpf() || undefined,
+        contaOrigemId: Number(localStorage.getItem('accountId')) || undefined,
+      });
       return {
         valid: true,
-        user: userData,
-        status: 'FOUND'
+        endToEndId: data.endToEndId,
+        user: {
+          nome: data.titular,
+          banco: data.participante,
+          documento: data.documento,
+          agencia: data.agencia,
+          conta: data.conta,
+          ispb: data.ispb,
+          endToEndId: data.endToEndId,
+        },
+        status: 'FOUND',
       };
     } catch (error) {
-      // Se o auth-service retornar 404, a chave não existe
       if (error.response?.status === 404) {
         return {
           valid: false,
-          error: 'Chave PIX não encontrada. Verifique se a chave está correta.'
+          error: 'Chave Pix não encontrada. Confira a chave e tente de novo.',
         };
       }
-      console.error('❌ Erro ao validar chave PIX:', error.response?.data || error.message || error);
+      if (error.response?.status === 503) {
+        return {
+          valid: false,
+          error: 'Não foi possível consultar a chave agora. Tente de novo em instantes.',
+        };
+      }
+      console.error('❌ Erro ao consultar a chave no DICT:', error.response?.data || error.message || error);
       throw error;
     }
   },
@@ -53,10 +55,10 @@ const pixService = {
   /**
    * Executa a transferência PIX: autentica senha, valida no Banco Central e dispara a transação
    * O timeout do Banco Central acontece AQUI, não na validação da chave
-   * @param {{ pixKey: string, amount: number, description?: string, password: string, sourceAccountId: number }}
+   * @param {{ pixKey: string, amount: number, description?: string, password: string, sourceAccountId: number, endToEndId?: string }}
    * @returns {Promise<Object>} recibo completo
    */
-  async executePix({ pixKey, amount, description = '', password, sourceAccountId }) {
+  async executePix({ pixKey, amount, description = '', password, sourceAccountId, endToEndId }) {
     console.log('🔄 Iniciando execução PIX:', { pixKey, amount, description, sourceAccountId });
     
     if (!pixKey) {
@@ -86,6 +88,8 @@ const pixService = {
       amount,
       description,
       password,
+      // EndToEndId da consulta ao DICT: o pagamento reusa os dados que o cliente confirmou
+      endToEndId,
     };
 
     // Chave de idempotência ÚNICA por tentativa (padrão real: o cliente gera a

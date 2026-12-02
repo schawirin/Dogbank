@@ -7,7 +7,8 @@ import pixService from '../services/pixService';
 import Button from '../components/common/Button';
 import Alert from '../components/common/Alert';
 import PixStepIndicator from '../components/pix/PixStepIndicator';
-import { ChevronLeft, UserRound } from 'lucide-react';
+import PixAside from '../components/pix/PixAside';
+import { ChevronLeft, UserRound, AtSign, ArrowRight } from 'lucide-react';
 
 const PIX_RECIPIENT_LIMIT = 6;
 
@@ -141,31 +142,48 @@ const PixTransferPage = () => {
     return true;
   };
 
+  // Consulta a chave no DICT. Devolve os dados do recebedor (ou null), para o submit não
+  // depender do state, que só atualiza no próximo render.
   const validatePixKey = async () => {
     if (!pixKey.trim()) {
       setPixKeyError('Digite uma chave PIX');
-      return false;
+      return null;
     }
     try {
       setValidatingKey(true);
       const result = await pixService.validatePixKey(pixKey.trim());
 
       if (result.valid) {
-        setRecipientInfo(result.user ?? { nome: 'Destinatário', banco: '' });
+        const recebedor = result.user ?? { nome: 'Destinatário', banco: '' };
+        setRecipientInfo(recebedor);
         setPixKeyError('');
-        return true;
+        return recebedor;
       }
 
+      setRecipientInfo(null);
       setPixKeyError(result.error || 'Chave PIX inválida');
-      return false;
+      return null;
     } catch (err) {
       console.error(err);
+      setRecipientInfo(null);
       setPixKeyError('Erro na validação da chave PIX');
-      return false;
+      return null;
     } finally {
       setValidatingKey(false);
     }
   };
+
+  /* ------------ EFFECT: validar a chave enquanto digita ------------ */
+  useEffect(() => {
+    const key = pixKey.trim();
+    if (key.length < 5) {
+      setPixKeyError('');
+      return undefined;
+    }
+    const timer = setTimeout(() => { validatePixKey(); }, 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pixKey]);
 
   /* ------------ HANDLERS ------------ */
   const handleAmountChange = (e) => {
@@ -185,15 +203,15 @@ const PixTransferPage = () => {
     setGeneralError('');
 
     const amountOk = validateAmount();
-    const keyOk = await validatePixKey();
-    if (!amountOk || !keyOk) return;
+    const recebedor = await validatePixKey();
+    if (!amountOk || !recebedor) return;
 
     const numericAmount = parseCurrencyInput(amount);
     const normalizedPixKey = pixKey.trim();
     const remembered = saveRecipient(recipientMemoryKey, {
-      name: recipientInfo?.nome || normalizedPixKey,
+      name: recebedor.nome || normalizedPixKey,
       pixKey: normalizedPixKey,
-      bank: recipientInfo?.banco || '',
+      bank: recebedor.banco || '',
       defaultAmount: numericAmount,
       lastUsedAt: new Date().toISOString(),
     });
@@ -205,9 +223,14 @@ const PixTransferPage = () => {
         pixKey: normalizedPixKey,
         amount: numericAmount.toFixed(2),
         description: description.trim(),
-        receiverName: recipientInfo?.nome || '',
-        receiverBank: recipientInfo?.banco || '',
+        receiverName: recebedor.nome || '',
+        receiverBank: recebedor.banco || '',
+        receiverDocument: recebedor.documento || '',
+        receiverAgency: recebedor.agencia || '',
+        receiverAccount: recebedor.conta || '',
+        endToEndId: recebedor.endToEndId,
         sourceAccountId: accountData?.id,
+        balance: availableBalance,
       },
     });
   };
@@ -237,233 +260,213 @@ const PixTransferPage = () => {
   const getPixKeyPlaceholder = () => {
     if (pixKey.includes('@')) return 'Digite o e-mail PIX';
     if (pixKey.match(/^\d/)) return 'Digite o CPF ou telefone';
-    return 'CPF, e-mail, telefone ou chave aleatória';
+    return 'CPF, e-mail, telefone ou chave';
   };
 
   /* ------------ RENDER ------------ */
+  const numericAmount = parseCurrencyInput(amount);
+  const hasAmount = Number.isFinite(numericAmount) && numericAmount > 0;
+  const balanceAfter = hasAmount && accountData ? availableBalance - numericAmount : null;
+  const insufficient = balanceAfter !== null && balanceAfter < 0;
+  const keyValid = Boolean(recipientInfo) && !pixKeyError && !validatingKey;
+  const initials = (recipientInfo?.nome || '?')
+    .split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+  const fieldBase = 'w-full rounded-xl border bg-white focus:outline-none transition-all duration-200';
+  const fieldOk = 'border-slate-200 hover:border-slate-300 focus:border-purple-500 focus:ring-4 focus:ring-purple-100';
+  const fieldBad = 'border-red-300 focus:border-red-500 focus:ring-4 focus:ring-red-100';
+
   return (
-    <div className="max-w-2xl mx-auto animate-slide-up">
-      {/* Header com voltar */}
-      <div className="flex items-center gap-4 mb-6">
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="w-10 h-10 rounded-full bg-white shadow-sm border border-slate-200 flex items-center justify-center text-slate-500 hover:text-purple-600 hover:border-purple-200 transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Área PIX</h1>
-          <p className="text-sm text-slate-500">Envie e receba dinheiro instantaneamente</p>
+    <div className="max-w-5xl mx-auto">
+      {/* Topo: voltar, título e saldo */}
+      <div className="flex items-center justify-between gap-3 mb-2 animate-slide-up">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => navigate('/dashboard')}
+            className="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-purple-600 hover:border-purple-200 hover:-translate-x-0.5 transition-all"
+            aria-label="Voltar"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold text-slate-800 leading-tight">Enviar PIX</h1>
+            <p className="text-xs text-slate-500">Instantâneo, 24h por dia</p>
+          </div>
         </div>
+        {accountData && (
+          <div className="text-right lg:hidden">
+            <p className="text-[11px] text-slate-500 leading-none mb-1">Saldo disponível</p>
+            <p className="text-base font-bold text-slate-800 leading-none tabular-nums">{formatCurrency(availableBalance)}</p>
+          </div>
+        )}
       </div>
 
       <PixStepIndicator current={1} />
 
       {generalError && (
-        <Alert
-          type="error"
-          message={generalError}
-          onClose={() => setGeneralError('')}
-          className="mb-6"
-        />
+        <Alert type="error" message={generalError} onClose={() => setGeneralError('')} className="mb-3" />
       )}
 
-      {/* Saldo disponível - Card destacado */}
-      {accountData && (
-        <div className="mb-8 p-6 bg-gradient-to-r from-purple-500 to-violet-600 rounded-2xl text-white shadow-lg shadow-purple-500/20">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-purple-100 text-sm font-medium">Saldo disponível</p>
-              <p className="text-2xl font-bold">
-                {formatCurrency(availableBalance)}
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
+      <form onSubmit={handleSubmit} className="stagger-children space-y-3">
+        {/* 1. Destinatário */}
+        <section className="bg-white border border-slate-200/70 rounded-2xl p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <label htmlFor="pix-key" className="text-sm font-semibold text-slate-800">Para quem?</label>
+            {keyValid && <span className="text-[11px] font-medium text-green-600 pop-in">Chave verificada</span>}
           </div>
-        </div>
-      )}
 
-      <form onSubmit={handleSubmit} className="space-y-8">
-        {/* Chave PIX - Input moderno */}
-        <div>
-          <label className="block text-lg font-semibold text-neutral-900 mb-3">
-            Para quem você quer enviar?
-          </label>
           {recommendedRecipients.length > 0 && (
-            <div className="mb-4">
-              <p className="text-sm font-medium text-neutral-700 mb-3">Recomendações</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {recommendedRecipients.map((recipient) => (
+            <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
+              {recommendedRecipients.map((recipient) => {
+                const selected = pixKey.trim() === recipient.pixKey;
+                return (
                   <button
                     key={recipient.pixKey}
                     type="button"
                     onClick={() => handleRecipientSuggestion(recipient)}
-                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left hover:border-purple-200 hover:bg-purple-50/60 transition-colors"
+                    className={`snap-start shrink-0 flex items-center gap-2 rounded-full border pl-1.5 pr-3 py-1 text-left transition-all duration-200 hover:-translate-y-0.5 ${
+                      selected
+                        ? 'border-purple-500 bg-purple-50 ring-2 ring-purple-100'
+                        : 'border-slate-200 bg-white hover:border-purple-300'
+                    }`}
                     disabled={loading || validatingKey}
                   >
-                    <span className="w-10 h-10 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center flex-shrink-0">
-                      <UserRound className="w-5 h-5" />
+                    <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${selected ? 'bg-purple-600 text-white' : 'bg-purple-100 text-purple-700'}`}>
+                      {recipient.name.split(' ').slice(0, 2).map((w) => w[0]).join('')}
                     </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-bold text-slate-900 truncate">{recipient.name}</span>
-                      <span className="block text-xs text-slate-500 truncate">{recipient.bank || recipient.pixKey}</span>
+                    <span className="leading-tight">
+                      <span className="block text-sm font-semibold text-slate-900 whitespace-nowrap">{recipient.name.split(' ')[0]}</span>
+                      <span className="block text-[10px] text-slate-500 whitespace-nowrap">{recipient.bank || 'PIX'}</span>
                     </span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
           )}
+
           <div className="relative">
+            <AtSign className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              id="pix-key"
               type="text"
               value={pixKey}
-              onChange={(e) => setPixKey(e.target.value)}
+              onChange={(e) => { setPixKey(e.target.value); setRecipientInfo(null); }}
               placeholder={getPixKeyPlaceholder()}
-              className={`w-full px-6 py-5 text-lg border-2 rounded-2xl bg-white focus:outline-none transition-all duration-200 ${
-                pixKeyError 
-                  ? 'border-red-300 focus:border-red-500 focus:ring-4 focus:ring-red-100' 
-                  : 'border-neutral-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-100'
-              }`}
-              disabled={loading || validatingKey}
+              autoComplete="off"
+              className={`${fieldBase} pl-10 pr-10 py-3 text-base ${pixKeyError ? fieldBad : fieldOk}`}
+              disabled={loading}
             />
-            {validatingKey && (
-              <div className="absolute right-4 top-1/2 transform -translate-y-1/2">
-                <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary-500 border-t-transparent"></div>
-              </div>
-            )}
+            <div className="absolute right-3 top-1/2 -translate-y-1/2">
+              {validatingKey && <div className="animate-spin rounded-full h-4 w-4 border-2 border-purple-500 border-t-transparent" />}
+              {keyValid && (
+                <span className="pop-in flex w-5 h-5 rounded-full bg-green-500 items-center justify-center">
+                  <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
+                </span>
+              )}
+            </div>
           </div>
-          
-          {validatingKey && (
-            <p className="text-sm text-primary-600 mt-3 flex items-center">
-              <svg className="animate-spin mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-              Validando chave PIX...
-            </p>
-          )}
-          {pixKeyError && (
-            <p className="text-sm text-red-600 mt-3 flex items-center">
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {pixKeyError}
-            </p>
-          )}
 
-          {/* Info do destinatário - Card de sucesso */}
-          {recipientInfo && !pixKeyError && (
-            <div className="mt-4 p-4 bg-green-50 border-2 border-green-200 rounded-2xl">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-                  <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-                <div>
-                  <p className="font-semibold text-green-900">{recipientInfo.nome}</p>
-                  {recipientInfo.banco && (
-                    <p className="text-sm text-green-700">{recipientInfo.banco}</p>
-                  )}
-                  <p className="text-xs text-green-600 font-medium">Chave PIX válida</p>
-                </div>
+          {pixKeyError && <p className="mt-2 text-sm text-red-600 shake">{pixKeyError}</p>}
+
+          {keyValid && (
+            <div className="mt-3 flex items-center gap-3 rounded-xl bg-green-50 border border-green-100 px-3 py-2 animate-slide-up">
+              <span className="w-9 h-9 rounded-full bg-green-600 text-white text-sm font-bold flex items-center justify-center">{initials}</span>
+              <div className="min-w-0 leading-tight">
+                <p className="text-sm font-semibold text-green-900 truncate">{recipientInfo.nome}</p>
+                <p className="text-xs text-green-700 truncate">
+                  {[recipientInfo.banco || 'Banco não informado', recipientInfo.documento].filter(Boolean).join(' · ')}
+                </p>
               </div>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Valor - Input destacado */}
-        <div>
-          <label className="block text-lg font-semibold text-neutral-900 mb-3">
-            Quanto você quer enviar?
-          </label>
+        {/* 2. Valor */}
+        <section className="bg-white border border-slate-200/70 rounded-2xl p-4 shadow-sm">
+          <label htmlFor="pix-amount" className="block text-sm font-semibold text-slate-800 mb-2">Quanto?</label>
           <div className="relative">
-            <div className="absolute left-6 top-1/2 transform -translate-y-1/2 text-2xl text-neutral-500 font-bold">
-              R$
-            </div>
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-slate-400">R$</span>
             <input
+              id="pix-amount"
               type="text"
+              inputMode="decimal"
               value={amount}
               onChange={handleAmountChange}
               placeholder="0,00"
-              className={`w-full pl-20 pr-6 py-5 text-3xl font-bold border-2 rounded-2xl bg-white focus:outline-none transition-all duration-200 ${
-                amountError 
-                  ? 'border-red-300 focus:border-red-500 focus:ring-4 focus:ring-red-100' 
-                  : 'border-neutral-200 focus:border-primary-500 focus:ring-4 focus:ring-primary-100'
-              }`}
+              className={`${fieldBase} pl-14 pr-4 py-3 text-3xl font-bold tabular-nums text-slate-900 ${amountError || insufficient ? fieldBad : fieldOk}`}
               disabled={loading}
             />
           </div>
-          {amountError && (
-            <p className="text-sm text-red-600 mt-3 flex items-center">
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {amountError}
-            </p>
-          )}
 
-          {/* Valores rápidos */}
-          <div className="mt-4">
-            <p className="text-sm font-medium text-neutral-700 mb-3">Valores rápidos</p>
-            <div className="flex gap-3 flex-wrap">
-              {[10, 20, 50, 100, 200, 500].map((value) => (
+          <div className="h-5 mt-1.5 text-xs">
+            {amountError ? (
+              <p className="text-red-600 shake">{amountError}</p>
+            ) : insufficient ? (
+              <p className="text-red-600 shake">Saldo insuficiente para este valor</p>
+            ) : balanceAfter !== null ? (
+              <p className="text-slate-500 animate-slide-up">Saldo após o envio: <span className="font-semibold text-slate-700 tabular-nums">{formatCurrency(balanceAfter)}</span></p>
+            ) : null}
+          </div>
+
+          <div className="flex gap-1.5 flex-wrap mt-1">
+            {[10, 20, 50, 100, 200, 500].map((value) => {
+              const selected = hasAmount && numericAmount === value;
+              return (
                 <button
                   key={value}
                   type="button"
                   onClick={() => handleQuickAmount(value)}
-                  className="px-4 py-2 text-sm font-semibold border-2 border-neutral-200 rounded-xl hover:bg-primary-50 hover:border-primary-300 active:bg-primary-100 transition-all duration-200"
+                  className={`px-3 py-1 text-sm font-semibold rounded-full border transition-all duration-200 active:scale-95 ${
+                    selected
+                      ? 'bg-purple-600 border-purple-600 text-white'
+                      : 'border-slate-200 text-slate-700 hover:border-purple-300 hover:bg-purple-50'
+                  }`}
                 >
-                  R$ {value}
+                  {value}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        </div>
 
-        {/* Descrição - Input clean */}
-        <div>
-          <label className="block text-lg font-semibold text-neutral-900 mb-3">
-            Descrição (opcional)
-          </label>
           <input
+            id="pix-description"
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Ex: Pagamento do aluguel, presente, etc."
-            className="w-full px-6 py-4 text-lg border-2 border-neutral-200 rounded-2xl bg-white focus:outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-100 transition-all duration-200"
+            placeholder="Mensagem (opcional)"
+            aria-label="Mensagem opcional, aparece no comprovante"
+            className={`${fieldBase} mt-3 px-4 py-2.5 text-sm ${fieldOk}`}
             disabled={loading}
           />
-          <p className="text-sm text-neutral-500 mt-2">
-            Esta informação aparecerá no comprovante
-          </p>
-        </div>
+        </section>
 
-        {/* Botão continuar - Destaque total */}
-        <div className="pt-6">
+        {/* 3. Ação */}
+        <div className="sticky bottom-2 z-10">
           <Button
             type="submit"
             variant="primary"
             size="lg"
             fullWidth
-            disabled={loading || validatingKey || !pixKey.trim() || !amount.trim()}
-            className="py-5 text-xl font-bold rounded-2xl shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={loading || validatingKey || !pixKey.trim() || !amount.trim() || insufficient}
+            className="btn-shine group py-3.5 text-base font-bold rounded-2xl shadow-lg shadow-purple-500/25 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
           >
-            {loading ? (
-              <div className="flex items-center justify-center">
-                <div className="animate-spin rounded-full h-6 w-6 border-2 border-white border-t-transparent mr-3"></div>
-                Processando...
-              </div>
-            ) : (
-              'Continuar'
-            )}
+            <span className="flex items-center justify-center gap-2">
+              {hasAmount ? `Continuar · ${formatCurrency(numericAmount)}` : 'Continuar'}
+              <ArrowRight className="w-5 h-5 transition-transform duration-200 group-hover:translate-x-1" />
+            </span>
           </Button>
         </div>
       </form>
+
+      <PixAside
+        balance={availableBalance}
+        balanceAfter={balanceAfter}
+        recipients={recommendedRecipients}
+        onPick={handleRecipientSuggestion}
+        selectedKey={pixKey.trim()}
+      />
+      </div>
     </div>
   );
 };

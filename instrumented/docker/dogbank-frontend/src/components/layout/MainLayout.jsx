@@ -1,11 +1,13 @@
 import React from 'react';
-import { Outlet, Navigate } from 'react-router-dom';
+import { Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import Header from './Header';
 import Sidebar from './Sidebar';
+import PageTransition from '../common/PageTransition';
 
 const MainLayout = () => {
   const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -30,8 +32,10 @@ const MainLayout = () => {
 
       <main className="flex-1 flex flex-col h-full relative overflow-y-auto overflow-x-hidden">
         <Header />
-        <div className="flex-1 p-4 md:p-8 w-full max-w-7xl mx-auto">
-          <Outlet />
+        <div className="flex-1 p-4 md:px-8 md:py-5 w-full max-w-7xl mx-auto">
+          <PageTransition routeKey={location.pathname}>
+            <Outlet />
+          </PageTransition>
         </div>
       </main>
     </div>

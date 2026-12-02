@@ -78,7 +78,8 @@ public class TransactionController {
         Transaction tx = transactionService.transferirPix(
             request.getAccountOriginId(),
             request.getPixKeyDestination(),
-            request.getAmount()
+            request.getAmount(),
+            request.getEndToEndId()
         );
         ZonedDateTime completedAt = ZonedDateTime.now();
 

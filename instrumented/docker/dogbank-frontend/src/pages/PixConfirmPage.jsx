@@ -3,10 +3,10 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import pixService from '../services/pixService';
-import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import PixErrorModal from '../components/common/PixErrorModal';
 import PixStepIndicator from '../components/pix/PixStepIndicator';
+import PixAside from '../components/pix/PixAside';
 import { ChevronLeft } from 'lucide-react';
 
 const PixConfirmPage = () => {
@@ -126,6 +126,7 @@ const PixConfirmPage = () => {
         description: state.description || '',
         password,
         sourceAccountId: state.sourceAccountId ?? user?.accountId ?? localStorage.getItem('accountId'),
+        endToEndId: state.endToEndId,
       });
 
       // ✅ Sucesso - vai para o recibo
@@ -156,7 +157,7 @@ const PixConfirmPage = () => {
   };
 
   return (
-    <div className="max-w-2xl mx-auto animate-slide-up">
+    <div className="max-w-5xl mx-auto">
       {/* Modal de erro amigável */}
       <PixErrorModal
         isOpen={showErrorModal}
@@ -165,18 +166,19 @@ const PixConfirmPage = () => {
         errorType={errorType}
       />
 
-      {/* Header com voltar */}
-      <div className="flex items-center gap-4 mb-6">
+      {/* Topo compacto */}
+      <div className="flex items-center gap-3 mb-3">
         <button
           onClick={() => navigate('/dashboard/pix')}
           disabled={loading}
-          className="w-10 h-10 rounded-full bg-white shadow-sm border border-slate-200 flex items-center justify-center text-slate-500 hover:text-purple-600 hover:border-purple-200 transition-colors disabled:opacity-50"
+          className="w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-purple-600 hover:border-purple-200 transition-colors disabled:opacity-50"
+          aria-label="Voltar"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Confirmar PIX</h1>
-          <p className="text-sm text-slate-500">Revise os dados e confirme sua transferência</p>
+          <h1 className="text-xl font-bold text-slate-800 leading-tight">Confirmar PIX</h1>
+          <p className="text-xs text-slate-500">Revise os dados e confirme com a sua senha</p>
         </div>
       </div>
 
@@ -273,124 +275,103 @@ const PixConfirmPage = () => {
         </div>
       )}
 
-      {/* Resumo da transferência */}
-      <div className="mb-8">
-        <Card className="p-6 bg-gradient-to-br from-purple-50 via-violet-50 to-indigo-50 border border-purple-100">
-          <div className="text-center">
-            {/* Ícone moderno */}
-            <div className="w-16 h-16 bg-gradient-to-br from-purple-500 to-violet-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-purple-500/20">
-              <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-semibold text-neutral-900 mb-4">
-              Resumo da transferência
-            </h3>
-            <div className="space-y-4">
-              <div>
-                <p className="text-sm text-neutral-500 mb-1">Valor</p>
-                <p className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-violet-600 bg-clip-text text-transparent">
-                  {formatCurrency(amount)}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
+      <div className="stagger-children space-y-3">
+        {/* Resumo */}
+        <section className="bg-white border border-slate-200/70 rounded-2xl p-4 shadow-sm">
+          <p className="text-xs text-slate-500">Você vai enviar</p>
+          <p className="text-4xl font-bold text-slate-900 leading-tight tabular-nums">
+            {formatCurrency(amount)}
+          </p>
+          <div className="mt-3 flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
+            <span className="w-10 h-10 rounded-full bg-purple-600 text-white text-sm font-bold flex items-center justify-center flex-shrink-0">
+              {(state.receiverName || state.pixKey || '?').split(/[\s@]/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-sm font-semibold text-slate-900 truncate">{state.receiverName || state.pixKey}</p>
+              <p className="text-xs text-slate-500 truncate">
+                {state.receiverBank ? `${state.receiverBank} · ` : ''}{state.pixKey}
+              </p>
+              {(state.receiverDocument || state.receiverAccount) && (
+                <p className="text-xs text-slate-400 truncate">
+                  {[state.receiverDocument && `CPF ${state.receiverDocument}`,
+                    state.receiverAgency && `Ag ${state.receiverAgency}`,
+                    state.receiverAccount && `Conta ${state.receiverAccount}`].filter(Boolean).join(' · ')}
                 </p>
-              </div>
-              <div className="pt-4 border-t border-purple-100">
-                <p className="text-sm text-neutral-500 mb-1">Para</p>
-                <p className="font-semibold text-neutral-900">
-                  {state.receiverName || state.pixKey}
-                </p>
-                {state.receiverBank && (
-                  <p className="text-sm text-neutral-500">{state.receiverBank}</p>
-                )}
-              </div>
-              <div className="pt-4 border-t border-purple-100">
-                <p className="text-sm text-neutral-500 mb-1">Chave PIX</p>
-                <p className="font-mono text-sm text-neutral-700 break-all bg-white/50 px-3 py-2 rounded-lg">
-                  {state.pixKey}
-                </p>
-              </div>
-              {state.description && (
-                <div className="pt-4 border-t border-purple-100">
-                  <p className="text-sm text-neutral-500 mb-1">Descrição</p>
-                  <p className="text-sm text-neutral-700">{state.description}</p>
-                </div>
               )}
             </div>
           </div>
-        </Card>
+          {state.description && (
+            <p className="mt-2 text-xs text-slate-500">Mensagem: <span className="text-slate-700">{state.description}</span></p>
+          )}
+        </section>
+
+        {/* Senha */}
+        <section className="bg-white border border-slate-200/70 rounded-2xl p-4 shadow-sm">
+          <form onSubmit={handleSubmit}>
+            <label htmlFor="pix-password" className="block text-sm font-semibold text-slate-800 mb-3 text-center">
+              Digite sua senha de 6 dígitos
+            </label>
+            <div className="relative mx-auto w-fit">
+              <div className="flex gap-2.5" aria-hidden="true">
+                {Array.from({ length: 6 }).map((_, i) => {
+                  const filled = i < password.length;
+                  const active = i === password.length && !loading;
+                  return (
+                    <span
+                      key={i}
+                      className={`w-11 h-12 rounded-xl border-2 flex items-center justify-center transition-all duration-150 ${
+                        filled ? 'border-purple-500 bg-purple-50' : active ? 'border-purple-400 ring-4 ring-purple-100' : 'border-slate-200 bg-white'
+                      }`}
+                    >
+                      {filled ? (
+                        <span key={`d${password.length}`} className="w-2.5 h-2.5 rounded-full bg-purple-700 pop-in" />
+                      ) : active ? (
+                        <span className="w-px h-5 bg-purple-500 pin-caret" />
+                      ) : null}
+                    </span>
+                  );
+                })}
+              </div>
+              <input
+                id="pix-password"
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="current-password"
+                autoFocus
+                value={password}
+                onChange={(e) => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-text"
+                required
+                disabled={loading}
+                maxLength={6}
+              />
+            </div>
+
+            <div className="sticky bottom-2 z-10 mt-4">
+              <Button
+                type="submit"
+                disabled={loading || !password || password.length < 6}
+                className="btn-shine w-full py-3.5 text-base font-bold rounded-2xl shadow-lg shadow-purple-500/25 disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed"
+              >
+                <span className="flex items-center justify-center gap-2">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                  {loading ? 'Processando...' : `Confirmar e enviar ${formatCurrency(amount)}`}
+                </span>
+              </Button>
+            </div>
+          </form>
+          <p className="mt-3 text-center text-[11px] text-slate-500">A transferência é irreversível após a confirmação.</p>
+        </section>
       </div>
 
-      {/* Campo de senha */}
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div>
-          <label className="block text-lg font-semibold text-neutral-900 mb-3">
-            Digite sua senha bancária
-          </label>
-          <div className="relative">
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••"
-              className="w-full px-6 py-5 text-xl font-bold text-center border-2 border-neutral-200 rounded-2xl bg-white focus:outline-none focus:border-purple-500 focus:ring-4 focus:ring-purple-100 transition-all duration-200 tracking-widest"
-              required
-              disabled={loading}
-              maxLength={6}
-            />
-            {password && password.length === 6 && (
-              <div className="absolute right-4 top-1/2 transform -translate-y-1/2">
-                <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                  <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-              </div>
-            )}
-          </div>
-          <p className="text-sm text-neutral-500 mt-2 text-center">
-            Sua senha de 6 dígitos para confirmar a transferência
-          </p>
-        </div>
-
-        <div className="pt-4">
-          <Button
-            type="submit"
-            disabled={loading || !password || password.length < 6}
-            className="w-full py-5 text-xl font-bold rounded-2xl shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-700 hover:to-violet-700"
-          >
-            {loading ? (
-              <div className="flex items-center justify-center">
-                <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                Processando...
-              </div>
-            ) : (
-              'Confirmar PIX'
-            )}
-          </Button>
-        </div>
-      </form>
-
-      {/* Informações de segurança */}
-      <div className="mt-8">
-        <Card className="p-4 bg-gradient-to-r from-amber-50 to-yellow-50 border border-amber-200">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
-              <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="font-semibold text-amber-800 mb-1">
-                Transferência segura
-              </h4>
-              <p className="text-sm text-amber-700">
-                Seus dados estão protegidos e a transferência é irreversível após confirmação.
-              </p>
-            </div>
-          </div>
-        </Card>
+      <PixAside
+        balance={state.balance ?? 0}
+        balanceAfter={typeof state.balance === 'number' ? state.balance - amount : null}
+      />
       </div>
     </div>
   );

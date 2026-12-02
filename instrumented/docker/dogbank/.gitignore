@@ -10,3 +10,6 @@ nginx/certs/
 
 # Chave privada de enrollment do Datadog Private Action Runner
 datadog/private-action-runner/config/
+
+# Config do worker de Synthetics (contém a chave privada da Private Location)
+datadog/synthetics/

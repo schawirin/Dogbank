@@ -1,0 +1,55 @@
+# =============================================================================
+# OpenTelemetry Collector "como no cliente" — cenário tail spans (PIX de R$ 150)
+# =============================================================================
+# Recebe só os spans do SPI instrumentado com OpenTelemetry (spi-mock-otel).
+# O tail sampling decide com o pedaço que enxerga: no R$ 150 o SPI liquida sem erro
+# (o timeout está do lado do DogBank, que o Collector não vê) e em menos de 10 s,
+# então nenhuma política casa e o pedaço do SPI é descartado.
+#
+# Anti-padrão proposital: as métricas de APM (Datadog connector) são calculadas
+# DEPOIS do sampling, então refletem a amostra e não o tráfego.
+# =============================================================================
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  tail_sampling:
+    decision_wait: 10s
+    policies:
+      - name: erros
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: lentos
+        type: latency
+        latency:
+          threshold_ms: 10000
+  batch:
+    timeout: 1s
+
+connectors:
+  datadog/connector: {}
+
+exporters:
+  datadog/exporter:
+    api:
+      key: ${env:DD_API_KEY}
+      site: ${env:DD_SITE}
+    hostname: dogbank-otel-collector
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [tail_sampling, batch]
+      exporters: [datadog/connector, datadog/exporter]
+    metrics:
+      receivers: [datadog/connector]
+      processors: [batch]
+      exporters: [datadog/exporter]

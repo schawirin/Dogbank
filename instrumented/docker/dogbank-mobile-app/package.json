@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
     "@datadog/browser-logs": "^6.7.0",
     "@datadog/browser-rum": "^6.7.0",
     "@heroicons/react": "^2.2.0",
@@ -25,7 +27,8 @@
     "start": "export NODE_OPTIONS=--openssl-legacy-provider && react-scripts start",
     "build": "export NODE_OPTIONS=--openssl-legacy-provider && react-scripts build",
     "test": "export NODE_OPTIONS=--openssl-legacy-provider && react-scripts test",
-    "eject": "export NODE_OPTIONS=--openssl-legacy-provider && react-scripts eject"
+    "eject": "export NODE_OPTIONS=--openssl-legacy-provider && react-scripts eject",
+    "build:ios": "export REACT_APP_API_BASE_URL=${REACT_APP_API_BASE_URL:-http://localhost} && npm run build && npx cap sync ios"
   },
   "eslintConfig": {
     "extends": [
@@ -44,5 +47,8 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.0.0"
   }
 }

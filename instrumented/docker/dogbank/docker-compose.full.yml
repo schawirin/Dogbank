@@ -256,7 +256,7 @@ services:
   # ===========================================================================
   
   datadog-agent:
-    image: gcr.io/datadoghq/agent:7  # >= 7.78.0 required for Kafka admin page preview
+    image: gcr.io/datadoghq/agent:7-jmx  # >= 7.78.0 required for Kafka admin page preview; -jmx traz o Java do check Kafka (JMX)
     container_name: datadog-agent
     environment:
       # API Key (obrigatório)
@@ -330,9 +330,21 @@ services:
     build:
       context: ./spi-mock-service
       dockerfile: Dockerfile
+    image: localhost/dogbank-bacen-mock:latest
     container_name: spi-mock-service
     environment:
+      # Caixa-preta para a fintech: sem trace próprio por padrão (o Banco Central e o outro
+      # PSP não continuam o trace da fintech). ./tail-spans.sh transparente liga de novo.
+      DD_TRACE_ENABLED: "${DOGBANK_BACEN_TRACE:-false}"
       SERVER_PORT: 8090
+      TRACER: datadog
+      JAVA_OPTS: "-Xms64m -Xmx256m"
+      # Rede PIX simulada: o SPI encaminha ao PSP recebedor e devolve a pacs.002 ao pagador
+      PSP_RECEBEDOR_URL: http://psp-recebedor-mock:8090
+      ICOM_PAGADOR_URL: http://bancocentral-service:8085
+      # Etapas do SPI como spans (validação, conta PI, recebedor, liquidação, pacs.002)
+      DD_TRACE_METHODS: "com.bacen.spi.service.SpiLiquidacaoService[validarMensagem,verificarSaldoContaPI,encaminharAoRecebedor,liquidar,notificarPagador];com.bacen.spi.service.PspRecebedorService[validarConta,creditar];com.bacen.spi.service.DictService[consultar]"
+      DD_TRACE_OTEL_ENABLED: "true"
       # Datadog APM - Aparece como serviço externo
       DD_AGENT_HOST: datadog-agent
       DD_TRACE_AGENT_PORT: 8126
@@ -366,6 +378,244 @@ services:
       com.datadoghq.tags.owner: "bacen"
 
   # ===========================================================================
+  # 🏛️ REDE PIX SIMULADA: DICT (Banco Central) e PSP RECEBEDOR (outro banco)
+  # ===========================================================================
+  # Mesma imagem do SPI mock, em outros papéis. O DICT resolve chaves de clientes
+  # de outros bancos; o PSP recebedor é o banco de quem recebe (WolfBank, BearBank...).
+
+  dict-mock:
+    build:
+      context: ./spi-mock-service
+      dockerfile: Dockerfile
+    image: localhost/dogbank-bacen-mock:latest
+    container_name: dict-mock
+    environment:
+      # Caixa-preta para a fintech: sem trace próprio por padrão (o Banco Central e o outro
+      # PSP não continuam o trace da fintech). ./tail-spans.sh transparente liga de novo.
+      DD_TRACE_ENABLED: "${DOGBANK_BACEN_TRACE:-false}"
+      SERVER_PORT: 8090
+      TRACER: datadog
+      JAVA_OPTS: "-Xms64m -Xmx192m"
+      DD_AGENT_HOST: datadog-agent
+      DD_TRACE_AGENT_PORT: 8126
+      DD_SERVICE: dict.bacen.gov.br
+      DD_ENV: dogbank
+      DD_VERSION: "1.0.0"
+      DD_LOGS_INJECTION: "true"
+      DD_TRACE_SAMPLE_RATE: "1"
+      DD_TRACE_PROPAGATION_STYLE_EXTRACT: "tracecontext,datadog,baggage"
+      DD_TRACE_PROPAGATION_STYLE_INJECT: "tracecontext,datadog,baggage"
+      DD_TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED: "true"
+      DD_TRACE_OTEL_ENABLED: "true"
+      DD_TRACE_METHODS: "com.bacen.spi.service.DictService[consultar]"
+      # "Base do Banco Central" da demo: view dict_entries (init-db/06-dict-entries.sql)
+      DICT_DB_URL: jdbc:postgresql://postgres:5432/dogbank
+      DICT_DB_USERNAME: dogbank
+      DICT_DB_PASSWORD: dog1234
+    depends_on:
+      postgres:
+        condition: service_healthy
+      datadog-agent:
+        condition: service_started
+    networks:
+      - dogbank-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8090/api/spi/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    labels:
+      com.datadoghq.ad.logs: '[{"source": "java", "service": "dict.bacen.gov.br"}]'
+      com.datadoghq.tags.env: "dogbank"
+      com.datadoghq.tags.service: "dict.bacen.gov.br"
+      com.datadoghq.tags.version: "1.0.0"
+      com.datadoghq.tags.team: "external"
+      com.datadoghq.tags.owner: "bacen"
+
+  # ===========================================================================
+  # 🔑 DICT SERVICE - conector da fintech com o DICT do Banco Central
+  # ===========================================================================
+  # O app consulta a chave aqui quando o cliente digita (POST /api/dict/consultas);
+  # o transaction-service reusa a consulta pelo EndToEndId no pagamento.
+  dict-service:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.dict
+    container_name: dict-service
+    environment:
+      # SPI e DICT aparecem como serviços externos (inferidos) a partir das chamadas HTTP
+      DD_TRACE_PEER_SERVICE_DEFAULTS_ENABLED: "true"
+      DD_TRACE_PEER_SERVICE_MAPPING: "spi-mock-service:spi.bacen.gov.br,spi-mock-otel:spi.bacen.gov.br,dict-mock:dict.bacen.gov.br"
+      SERVER_PORT: 8095
+      DICT_BACEN_URL: http://dict-mock:8090
+      DICT_BACEN_TIMEOUT_MS: 2000
+      DICT_ISPB_PARTICIPANTE: "99900001"
+      DICT_CONSULTA_TTL_SECONDS: 300
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JAVA_OPTS: "-javaagent:/app/dd-java-agent.jar -Xms128m -Xmx256m -XX:+UseG1GC -XX:+UseContainerSupport"
+      DD_TRACE_METHODS: "com.dogbank.dict.service.DictConsultaService[consultar,buscarConsulta];com.dogbank.dict.service.EndToEndIdService[gerar]"
+      DD_TRACE_OTEL_ENABLED: "true"
+      DD_AGENT_HOST: datadog-agent
+      DD_TRACE_AGENT_PORT: 8126
+      DD_SERVICE: dict-service
+      DD_ENV: dogbank
+      DD_VERSION: "1.0.0"
+      DD_LOGS_INJECTION: "true"
+      DD_PROFILING_ENABLED: "true"
+      DD_TRACE_SAMPLE_RATE: "1"
+      DD_TRACE_PROPAGATION_STYLE_EXTRACT: "tracecontext,datadog,baggage"
+      DD_TRACE_PROPAGATION_STYLE_INJECT: "tracecontext,datadog,baggage"
+      DD_RUNTIME_METRICS_ENABLED: "true"
+    volumes:
+      - ./dd-java-agent.jar:/app/dd-java-agent.jar:ro
+      - dogbank_logs:/var/log/dogbank
+    depends_on:
+      redis:
+        condition: service_healthy
+      dict-mock:
+        condition: service_healthy
+      datadog-agent:
+        condition: service_started
+    networks:
+      - dogbank-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8095/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    restart: unless-stopped
+    labels:
+      com.datadoghq.ad.logs: '[{"source": "java", "service": "dict-service"}]'
+      com.datadoghq.tags.env: "dogbank"
+      com.datadoghq.tags.service: "dict-service"
+      com.datadoghq.tags.version: "1.0.0"
+      com.datadoghq.tags.team: "pix"
+      com.datadoghq.tags.owner: "dogbank-team"
+
+  psp-recebedor-mock:
+    build:
+      context: ./spi-mock-service
+      dockerfile: Dockerfile
+    image: localhost/dogbank-bacen-mock:latest
+    container_name: psp-recebedor-mock
+    environment:
+      # Caixa-preta para a fintech: sem trace próprio por padrão (o Banco Central e o outro
+      # PSP não continuam o trace da fintech). ./tail-spans.sh transparente liga de novo.
+      DD_TRACE_ENABLED: "${DOGBANK_BACEN_TRACE:-false}"
+      SERVER_PORT: 8090
+      TRACER: datadog
+      JAVA_OPTS: "-Xms64m -Xmx192m"
+      # R$ 150: o core bancário do recebedor demora este tanto para validar a conta
+      PSP_RECEBEDOR_ATRASO_LENTO_MS: "6000"
+      DD_AGENT_HOST: datadog-agent
+      DD_TRACE_AGENT_PORT: 8126
+      DD_SERVICE: psp-recebedor
+      DD_ENV: dogbank
+      DD_VERSION: "1.0.0"
+      DD_LOGS_INJECTION: "true"
+      DD_TRACE_SAMPLE_RATE: "1"
+      DD_TRACE_PROPAGATION_STYLE_EXTRACT: "tracecontext,datadog,baggage"
+      DD_TRACE_PROPAGATION_STYLE_INJECT: "tracecontext,datadog,baggage"
+      DD_TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED: "true"
+      DD_TRACE_OTEL_ENABLED: "true"
+      DD_TRACE_METHODS: "com.bacen.spi.service.PspRecebedorService[validarConta,creditar]"
+    depends_on:
+      datadog-agent:
+        condition: service_started
+    networks:
+      - dogbank-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8090/api/spi/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    labels:
+      com.datadoghq.ad.logs: '[{"source": "java", "service": "psp-recebedor"}]'
+      com.datadoghq.tags.env: "dogbank"
+      com.datadoghq.tags.service: "psp-recebedor"
+      com.datadoghq.tags.version: "1.0.0"
+      com.datadoghq.tags.team: "external"
+      com.datadoghq.tags.owner: "outros-bancos"
+
+  # ===========================================================================
+  # 🔭 CENÁRIO TAIL SPANS: SPI com OpenTelemetry + Collector com tail sampling
+  # ===========================================================================
+  # O PIX de R$ 150 vai para cá quando a rota está em "otel" (./tail-spans.sh otel).
+  # O Collector decide pelo pedaço que vê (só o SPI) e descarta o que não tem erro:
+  # a cauda do trace some, como no setup OpenTelemetry + Collector do cliente.
+
+  spi-mock-otel:
+    build:
+      context: ./spi-mock-service
+      dockerfile: Dockerfile
+    image: localhost/dogbank-bacen-mock:latest
+    container_name: spi-mock-otel
+    environment:
+      # Caixa-preta para a fintech por padrão; ./tail-spans.sh transparente liga de novo
+      OTEL_SDK_DISABLED: "${DOGBANK_BACEN_OTEL_DISABLED:-true}"
+      SERVER_PORT: 8090
+      TRACER: otel
+      JAVA_OPTS: "-Xms64m -Xmx192m"
+      PSP_RECEBEDOR_URL: http://psp-recebedor-mock:8090
+      ICOM_PAGADOR_URL: http://bancocentral-service:8085
+      # Só para o campo "service" dos logs JSON (o trace usa OTEL_SERVICE_NAME)
+      DD_SERVICE: spi.bacen.gov.br-otel
+      DD_ENV: dogbank
+      OTEL_SERVICE_NAME: spi.bacen.gov.br-otel
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=dogbank,deployment.environment.name=dogbank,service.version=1.0.0"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      # O SDK manda tudo; quem decide é o Collector (setup típico de tail sampling)
+      OTEL_TRACES_SAMPLER: always_on
+      OTEL_BSP_SCHEDULE_DELAY: "500"
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PROPAGATORS: "tracecontext,baggage"
+      OTEL_INSTRUMENTATION_METHODS_INCLUDE: "com.bacen.spi.service.SpiLiquidacaoService[validarMensagem,verificarSaldoContaPI,encaminharAoRecebedor,liquidar,notificarPagador]"
+    depends_on:
+      otel-collector:
+        condition: service_started
+    networks:
+      - dogbank-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8090/api/spi/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    labels:
+      com.datadoghq.ad.logs: '[{"source": "java", "service": "spi.bacen.gov.br-otel"}]'
+      com.datadoghq.tags.env: "dogbank"
+      com.datadoghq.tags.service: "spi.bacen.gov.br-otel"
+      com.datadoghq.tags.team: "external"
+      com.datadoghq.tags.owner: "bacen"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    container_name: otel-collector
+    # collector.yaml = "como no cliente" (palco); collector-validacao.yaml = deixa tudo passar
+    command: ["--config=/etc/otelcol/${OTEL_COLLECTOR_CONFIG:-collector.yaml}"]
+    environment:
+      DD_API_KEY: ${DD_API_KEY:-}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+    volumes:
+      - ./otel:/etc/otelcol:ro
+    networks:
+      - dogbank-network
+    restart: unless-stopped
+    labels:
+      com.datadoghq.ad.logs: '[{"source": "otel-collector", "service": "otel-collector"}]'
+      com.datadoghq.tags.env: "dogbank"
+      com.datadoghq.tags.service: "otel-collector"
+
+  # ===========================================================================
   # 🏛️ BANCO CENTRAL SERVICE
   # ===========================================================================
   
@@ -375,6 +625,9 @@ services:
       dockerfile: dockerfiles/Dockerfile.bancocentral
     container_name: bancocentral-service
     environment:
+      # SPI e DICT aparecem como serviços externos (inferidos) a partir das chamadas HTTP
+      DD_TRACE_PEER_SERVICE_DEFAULTS_ENABLED: "true"
+      DD_TRACE_PEER_SERVICE_MAPPING: "spi-mock-service:spi.bacen.gov.br,spi-mock-otel:spi.bacen.gov.br,dict-mock:dict.bacen.gov.br"
       SPRING_PROFILES_ACTIVE: docker
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dogbank
       SPRING_DATASOURCE_USERNAME: dogbank
@@ -383,6 +636,12 @@ services:
       # SPI (Sistema de Pagamentos Instantâneos) - API externa do BACEN
       SPI_API_URL: http://spi-mock-service:8090
       SPI_FALLBACK_APPROVE: "false"
+      # Cenário tail spans: o PIX de R$ 150 pode ir para o SPI com OpenTelemetry
+      SPI_OTEL_URL: http://spi-mock-otel:8090
+      SPI_ROTA150: datadog
+      # Etapas do conector como spans (pacs.008, assinatura, pacs.002 tardia)
+      DD_TRACE_METHODS: "com.dogbank.bancocentral.service.Pacs008Service[montarPacs008,assinarMensagem,envelopar];com.dogbank.bancocentral.service.Pacs002Service[aguardarPacs002,receber,processar]"
+      DD_TRACE_OTEL_ENABLED: "true"
       # Datadog APM - Full tracing enabled
       DD_AGENT_HOST: datadog-agent
       DD_TRACE_AGENT_PORT: 8126
@@ -683,6 +942,12 @@ services:
       BANCOCENTRAL_API_URL: http://bancocentral-service:8085/api/bancocentral
       ACCOUNT_SERVICE_URL: http://account-service:8089
       AUTH_SERVICE_URL: http://auth-service:8088
+      # Conector da fintech com o DICT: o PIX reusa a consulta da chave pelo EndToEndId
+      DICT_SERVICE_URL: http://dict-service:8095
+      # Camadas da fintech como spans (antifraude, limites, DICT, EndToEndId, reserva de saldo)
+      DD_TRACE_METHODS: "com.dogbank.transaction.pix.AntifraudeService[avaliarRisco];com.dogbank.transaction.pix.LimitesService[verificar];com.dogbank.transaction.pix.DictService[buscarConsulta,consultarChave];com.dogbank.transaction.pix.ReservaSaldoService[reservar,confirmar,liberar]"
+      # Atributos de negócio (pix.end_to_end_id etc.) pela API do OpenTelemetry
+      DD_TRACE_OTEL_ENABLED: "true"
       # Kafka
       KAFKA_ENABLED: "true"
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -877,7 +1142,10 @@ services:
       EVILDOG_ESCALATE_COOLDOWN_S: "${EVILDOG_ESCALATE_COOLDOWN_S:-8}"
       EVILDOG_DOCKER_ESCALATE: "true"
       EVILDOG_DOCKER_NETWORK: ${EVILDOG_DOCKER_NETWORK:-dogbank_dogbank-network}
-      EVILDOG_AGENT_IMAGE: ${EVILDOG_AGENT_IMAGE:-docker.io/library/dogbank-evildog-api:latest}
+      EVILDOG_AGENT_IMAGE: ${EVILDOG_AGENT_IMAGE:-localhost/dogbank-evildog-api:latest}
+      # Console sem pedir token. Deixe "false": a porta 80 fica aberta para a rede local e o
+      # EvilDog controla containers pelo socket do Podman. "true" so em maquina isolada.
+      EVILDOG_ALLOW_UNAUTHENTICATED: ${EVILDOG_ALLOW_UNAUTHENTICATED:-false}
       EVILDOG_ORCHESTRATOR_URL: http://evildog-api:8092/api/evildog/agent-events
       # Datadog APM
       DD_AGENT_HOST: datadog-agent
@@ -1195,12 +1463,19 @@ services:
     image: nginx:stable-alpine
     container_name: dogbank-nginx
     ports:
+      # No macOS so da para publicar 80/443 em todas as interfaces (127.0.0.1:80 da "permission denied").
       - "80:80"
       - "443:443"
+      # Demo: EvilDog sem token, acessivel so por esta maquina (127.0.0.1) -> http://localhost:8080
+      - "127.0.0.1:8080:8080"
     volumes:
-      - ./nginx/nginx-gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/nginx-gateway.conf:/etc/nginx/templates/default.conf.template:ro
       - ./nginx/locations.conf:/etc/nginx/locations.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro
+    environment:
+      # Faz o entrypoint do nginx exportar NGINX_LOCAL_RESOLVERS (usado no template acima).
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      EVILDOG_CONTROL_TOKEN: ${EVILDOG_CONTROL_TOKEN:?EVILDOG_CONTROL_TOKEN must be set}
     depends_on:
       - frontend
       - auth-service
@@ -1209,7 +1484,12 @@ services:
       - transaction-service
       - bancocentral-service
     networks:
-      - dogbank-network
+      dogbank-network:
+        # Dentro da rede, dogbank.lab aponta para o nginx (usado pelo worker de Synthetics).
+        aliases:
+          - dogbank.lab
+          - www.dogbank.lab
+          - app.dogbank.lab
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:80/health"]
       interval: 30s
@@ -1311,7 +1591,7 @@ services:
       # =================================================================
       # Run Mode: "load", "security", "chatbot", "both", ou "all"
       # =================================================================
-      RUN_MODE: "all"
+      RUN_MODE: "${LOAD_RUN_MODE:-all}"
     networks:
       - dogbank-network
     restart: unless-stopped

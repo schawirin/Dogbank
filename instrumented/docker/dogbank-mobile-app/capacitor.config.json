@@ -1,0 +1,9 @@
+{
+  "appId": "com.dogbank.mobile",
+  "appName": "DogBank",
+  "webDir": "build",
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#0f0f1a"
+  }
+}
